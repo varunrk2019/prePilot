@@ -10,6 +10,12 @@ def _smart(system: str) -> list[str]:
     if "Reply with ONLY a JSON object" in system:
         return ['{"structure": 4, "relevance": 5, "clarity": 3, ',
                 '"tips": ["Lead with the result", "Add one concrete number"]}']
+    if "preparing questions about a candidate" in system:
+        return ['{"points": [{"point": "Led a Kafka migration for 12 services", ',
+                '"why_asked": "Shows ownership and scale", ',
+                '"followups": ["Why Kafka over RabbitMQ?", "How did you handle ordering?", "What went wrong?"], ',
+                '"concepts": ["Kafka partitions", "idempotent consumers"], ',
+                '"missing": ["What was your exact role?", "What were the before and after metrics?"]}]}']
     if "Ask exactly ONE question" in system:
         return ["Tell me about a challenging project you shipped end to end."]
     if "summarise a recorded" in system:

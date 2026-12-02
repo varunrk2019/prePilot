@@ -93,6 +93,21 @@ const txt = (sel) => page.locator(sel).first().innerText().catch(() => "");
   await page.getByLabel("Token (APP_SECRET)").fill("dev-secret-change-me");
   await page.getByRole("button", { name: "Settings" }).click(); // close settings
 
+  // --- résumé prep: analyse, follow-ups, save my details ---
+  await page.getByRole("button", { name: "Résumé prep" }).click();
+  await page.getByRole("button", { name: "Analyse my résumé" }).click();
+  await page.getByTestId("dive-point").first().waitFor({ timeout: 8000 }).catch(() => {});
+  const dive = await txt("[data-testid=dive-point]");
+  check("résumé analysis lists points and likely follow-ups", /Kafka migration/.test(dive) && /Why Kafka over RabbitMQ\?/.test(dive), dive.split("\n")[0]);
+  check("it asks for the details missing from the résumé", /exact role/.test(dive));
+  await page.getByPlaceholder(/Your role, numbers/).fill("I was the tech lead. 12 services moved. Hardest bug: rebalancing storms.");
+  await page.getByRole("button", { name: "Save my details" }).click();
+  await page.getByTestId("dive-saved").waitFor({ timeout: 5000 }).catch(() => {});
+  check("saving my details confirms it is used in live answers", await page.getByTestId("dive-saved").isVisible());
+  const docs = await (await fetch("http://localhost:8787/documents", { headers: { Authorization: "Bearer dev-secret-change-me" } })).json();
+  check("the saved details are stored as a searchable document", docs.some((d) => d.kind === "facts" && d.chars > 40), JSON.stringify(docs.map((d) => d.kind)));
+  await page.getByRole("button", { name: "Live", exact: true }).click();
+
   // --- live session: fake mic -> PCM -> WS -> fake STT ---
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Stop" }).waitFor({ timeout: 8000 });
@@ -107,6 +122,9 @@ const txt = (sel) => page.locator(sel).first().innerText().catch(() => "");
   check("interviewer audio -> question detected and classified", /BEHAVIORAL/i.test(q), q.replace(/\n/g, " "));
   await page.getByText("Sure. Here is a short answer.").waitFor({ timeout: 8000 }).catch(() => {});
   check("detected question is answered automatically", (await txt(".answer")).includes("Sure. Here is a short answer."));
+  await page.getByRole("button", { name: "Answer last question" }).click();
+  await page.waitForTimeout(500);
+  check("Answer button re-answers the last interviewer question", !(await txt(".status")).includes("No interviewer question") && (await txt(".answer")).includes("Sure."));
   check("no capture errors reported", (await txt(".status")) === "", await txt(".status"));
 
   // --- manual question -> streamed answer ---

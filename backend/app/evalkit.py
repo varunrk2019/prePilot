@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from app.llm.grounding import unsupported_claims
 
-MAX_WORDS = 150  # prompt asks for < 120 words; allow slack before failing
+MAX_WORDS = 190  # prompt asks for 100-160 words; allow slack before failing
 
 
 @dataclass

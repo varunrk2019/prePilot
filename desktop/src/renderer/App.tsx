@@ -5,6 +5,7 @@ import { startCapture, type CaptureHandle } from "./audio/capture";
 import { initialState, reduce } from "./state";
 import { HistoryTab } from "./tabs/HistoryTab";
 import { MockTab } from "./tabs/MockTab";
+import { ResumeTab } from "./tabs/ResumeTab";
 import { StreamClient } from "./ws/client";
 
 type Settings = {
@@ -25,7 +26,7 @@ const DEFAULTS: Settings = {
   job_description: "",
   role: "",
   company: "",
-  style: "concise",
+  style: "spoken",
   language: "Python",
 };
 
@@ -54,7 +55,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [chat, setChat] = useState("");
   const [opacity, setOpacity] = useState(1);
-  const [tab, setTab] = useState<"live" | "mock" | "history">("live");
+  const [tab, setTab] = useState<"live" | "resume" | "mock" | "history">("live");
   const [vision, setVision] = useState("");
   const [billing, setBilling] = useState<Billing | null>(null);
   const api = useMemo(() => new Api(settings.backendUrl, settings.token), [settings.backendUrl, settings.token]);
@@ -148,18 +149,21 @@ export function App() {
     }
   }, [api, settings.language]);
 
+  const answerLast = useCallback(() => {
+    const last = [...linesRef.current].reverse().find((l) => l.speaker === "interviewer" && l.final);
+    if (last) answerNow(last.text);
+    else setStatus("No interviewer question heard yet: type one in the box below.");
+  }, [answerNow]);
+
   useEffect(() => {
     return window.api?.onHotkey((action) => {
-      if (action === "answer") {
-        const last = [...linesRef.current].reverse().find((l) => l.speaker === "interviewer" && l.final);
-        if (last) answerNow(last.text);
-      } else if (action === "chat") chatRef.current?.focus();
+      if (action === "answer") answerLast(); else if (action === "chat") chatRef.current?.focus();
       else if (action === "clear") { dispatch({ type: "clear" }); setVision(""); }
       else if (action === "scroll_up") answerRef.current?.scrollBy({ top: -120, behavior: "smooth" });
       else if (action === "scroll_down") answerRef.current?.scrollBy({ top: 120, behavior: "smooth" });
       else if (action === "screenshot") void screenshotAnswer();
     });
-  }, [answerNow, screenshotAnswer]);
+  }, [answerLast, screenshotAnswer]);
 
   useEffect(() => stop, [stop]);
 
@@ -228,6 +232,7 @@ export function App() {
           <div className="row">
             <label>Style
               <select value={settings.style} onChange={(e) => set("style", e.target.value as AnswerStyle)}>
+                <option value="spoken">Interview voice (recommended)</option>
                 <option value="concise">Concise bullets</option>
                 <option value="star">STAR</option>
                 <option value="natural">Natural</option>
@@ -247,9 +252,9 @@ export function App() {
       )}
 
       <nav className="tabs">
-        {(["live", "mock", "history"] as const).map((t) => (
+        {(["live", "resume", "mock", "history"] as const).map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            {t === "live" ? "Live" : t === "mock" ? "Mock interview" : "History"}
+            {t === "live" ? "Live" : t === "resume" ? "Résumé prep" : t === "mock" ? "Mock interview" : "History"}
           </button>
         ))}
       </nav>
@@ -260,6 +265,7 @@ export function App() {
       {tab === "mock" && (
         <MockTab api={api} role={settings.role} company={settings.company} jobDescription={settings.job_description} />
       )}
+      {tab === "resume" && <ResumeTab api={api} />}
       {tab === "history" && <HistoryTab api={api} />}
       {tab === "live" && <>
 
@@ -293,6 +299,7 @@ export function App() {
       </>}
 
       <footer>
+        {tab === "live" && <button onClick={answerLast}>Answer last question</button>}
         {tab === "live" && <button onClick={() => void screenshotAnswer()}>📷 Screenshot answer</button>}
         {Object.entries(state.latency).map(([k, v]) => (
           <span key={k}>{k.replaceAll("_", " ")}: {Math.round(v)} ms</span>

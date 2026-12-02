@@ -10,6 +10,9 @@ export type Detail = Brief & {
   answers: { question: string; type: string; text: string }[];
 };
 export type MockScore = { structure: number; relevance: number; clarity: number; tips: string[] };
+export type DivePoint = {
+  point: string; why_asked: string; followups: string[]; concepts: string[]; missing: string[];
+};
 export type Billing = { free_sessions_left: number; balance_minutes: number };
 
 /** ws://host:port -> http://host:port (and wss -> https). */
@@ -60,6 +63,13 @@ export class Api {
     form.append("file", file);
     form.append("kind", "resume");
     return this.req<{ id: number; filename: string; chars: number }>("/documents", { method: "POST", body: form });
+  }
+
+  deepDive(maxPoints = 10) {
+    return this.req<{ points: DivePoint[] }>("/resume/deep-dive", { method: "POST", body: JSON.stringify({ max_points: maxPoints }) });
+  }
+  saveNotes(title: string, text: string) {
+    return this.req<{ id: number; chars: number }>("/documents/text", { method: "POST", body: JSON.stringify({ title, kind: "facts", text }) });
   }
 
   mockQuestion(body: { role: string; company: string; job_description: string; kind: string; difficulty: string; previous: string[] }) {

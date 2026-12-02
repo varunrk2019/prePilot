@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -24,6 +25,7 @@ from app.config import Settings
 from app.db.models import AnswerRow, SessionRow, TranscriptTurn
 from app.db.session import Database
 from app.detect.question import UtteranceBuffer, detect_question
+from app.knowledge.library import notes_for
 from app.lib.latency import LatencyTracer
 from app.llm.base import LlmClient
 from app.llm.grounding import unsupported_claims
@@ -49,7 +51,11 @@ from app.stt.base import SttProvider
 
 log = logging.getLogger("preppilot.stream")
 
-_VALID_STYLES = {"concise", "star", "natural", "detailed"}
+_VALID_STYLES = {"spoken", "concise", "star", "natural", "detailed"}
+# Questions aimed at the candidate's own experience: answers to these are checked against the résumé.
+_ABOUT_YOU = re.compile(
+    r"\b(your|you've|you have|you (?:built|used|worked|implemented|did|designed|led|handled|managed|"
+    r"developed|wrote|deployed|chose|decided|picked|tested|migrated|owned))\b", re.IGNORECASE)
 
 
 def apply_context_frame(ctx: SessionContext, frame: dict) -> None:
@@ -87,6 +93,16 @@ class Session:
         sid = self.session_id
         self.persist(lambda d: d.add(TranscriptTurn(session_id=sid, speaker=speaker, text=text)))
 
+    def knowledge_notes(self, question: str, qtype: str) -> list[str]:
+        """Curated reference cards for technical questions (none for behavioral or small talk)."""
+        if qtype in ("behavioral", "small_talk"):
+            return []
+        try:
+            return [f"{c.title}:\n{c.body}" for c in notes_for(question, k=2, qtype=qtype)]
+        except Exception as exc:  # noqa: BLE001 - notes are a bonus; never break the answer
+            log.error("knowledge lookup failed: %s", type(exc).__name__)
+            return []
+
     def retrieve(self, question: str) -> list[str]:
         if self.db is None:
             return []
@@ -112,6 +128,7 @@ class Session:
         tracer = LatencyTracer()
         tracer.mark("question")
         self.ctx.retrieved = self.retrieve(question)
+        self.ctx.notes = self.knowledge_notes(question, qtype)
         system = build_system_prompt(self.ctx, qtype)
         user = build_user_prompt(self.ctx, question)
         model = pick_model(qtype, self.cfg.llm_model_fast, self.cfg.llm_model_strong)
@@ -131,7 +148,7 @@ class Session:
                 await self.send(AnswerToken(question_id=qid, text=tok))
             await self.send(AnswerDone(question_id=qid))
             full = "".join(collected)
-            if full and qtype == "behavioral":
+            if full and (qtype == "behavioral" or _ABOUT_YOU.search(question)):
                 await self.warn_if_unsupported(qid, question, full)
             if full:
                 sid = self.session_id

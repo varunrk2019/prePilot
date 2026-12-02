@@ -44,7 +44,7 @@ def test_sse_parsing():
 def test_context_frame_whitelists_fields():
     ctx = SessionContext()
     apply_context_frame(ctx, {"resume": "x", "style": "bogus", "role": 5, "evil": "y"})
-    assert ctx.resume == "x" and ctx.style == "concise" and ctx.role == ""
+    assert ctx.resume == "x" and ctx.style == "spoken" and ctx.role == ""
 
 
 def test_anthropic_requires_key():

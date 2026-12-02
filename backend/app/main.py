@@ -8,7 +8,14 @@ from typing import Any
 from fastapi import FastAPI, Query, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import routes_billing, routes_documents, routes_mock, routes_sessions, routes_vision
+from app.api import (
+    routes_billing,
+    routes_documents,
+    routes_mock,
+    routes_resume,
+    routes_sessions,
+    routes_vision,
+)
 from app.config import Settings, get_settings
 from app.db.session import Database
 from app.llm import make_llm
@@ -51,7 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "stt": cfg.stt_provider, "llm": cfg.llm_provider}
 
     for r in (routes_sessions.router, routes_documents.router, routes_mock.router,
-              routes_vision.router, routes_billing.router):
+              routes_vision.router, routes_billing.router, routes_resume.router):
         app.include_router(r)
 
     @app.websocket("/ws/stream")

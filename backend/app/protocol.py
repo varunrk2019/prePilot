@@ -6,7 +6,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 Speaker = Literal["interviewer", "user"]
-QuestionType = Literal["behavioral", "technical", "coding", "system_design", "small_talk"]
+QuestionType = Literal[
+    "behavioral", "technical", "coding", "system_design", "small_talk", "ai", "java", "database", "lld"
+]
 
 
 class Transcript(BaseModel):

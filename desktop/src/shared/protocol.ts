@@ -1,6 +1,7 @@
 export type Speaker = "interviewer" | "user";
-export type QuestionType = "behavioral" | "technical" | "coding" | "system_design" | "small_talk";
-export type AnswerStyle = "concise" | "star" | "natural" | "detailed";
+export type QuestionType =
+  | "behavioral" | "technical" | "coding" | "system_design" | "small_talk" | "ai" | "java" | "database" | "lld";
+export type AnswerStyle = "spoken" | "concise" | "star" | "natural" | "detailed";
 
 export type ServerMessage =
   | { type: "transcript"; speaker: Speaker; text: string; is_final: boolean; speech_final: boolean }

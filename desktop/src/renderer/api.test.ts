@@ -32,4 +32,20 @@ describe("Api", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     await expect(new Api("ws://x", "t").deleteSession(3)).resolves.toBeUndefined();
   });
+
+  it("calls the résumé deep-dive and notes endpoints", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ points: [{ point: "P", why_asked: "", followups: [], concepts: [], missing: [] }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 4, chars: 10 }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = new Api("ws://localhost:8787", "tok");
+    expect((await api.deepDive(5)).points[0].point).toBe("P");
+    await api.saveNotes("T", "text");
+    const [u1, i1] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [u2, i2] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(u1).toBe("http://localhost:8787/resume/deep-dive");
+    expect(JSON.parse(i1.body as string)).toEqual({ max_points: 5 });
+    expect(u2).toBe("http://localhost:8787/documents/text");
+    expect(JSON.parse(i2.body as string)).toEqual({ title: "T", kind: "facts", text: "text" });
+  });
 });

@@ -51,11 +51,37 @@ _CODING = (
     "hashmap", "recursion", "sort", "reverse", "palindrome", "two sum", "code a", "stack",
     "queue", "matrix", "subarray", "substring", "in place", "big o", "travers*", "graph",
 )
+_AI = (
+    "llm*", "large language model*", "agent*", "langchain", "langgraph", "rag", "retrieval augmented",
+    "embedding*", "vector database*", "vector store*", "vector search", "prompt engineering",
+    "prompt injection", "transformer*", "fine tun*", "hallucinat*", "mcp", "model context protocol",
+    "tool calling", "function calling", "generative ai", "genai", "gpt", "claude", "ai", "machine learning",
+    "deep learning", "neural network*", "nlp", "chatbot*", "attention mechanism", "self attention",
+    "guardrail*", "context window", "reinforcement learning", "diffusion",
+)
+_JAVA = (
+    "java", "jvm", "jdk", "jre", "spring*", "hibernate", "jpa", "garbage collect*", "synchronized",
+    "volatile", "executorservice", "completablefuture", "string pool", "classloader", "servlet",
+    "maven", "gradle", "stream api", "lambda*", "hashmap", "concurrenthashmap", "autowired",
+)
+_DB = (
+    "sql", "nosql", "postgres*", "mysql", "mongodb", "database*", "dbms", "index", "indexes", "indexing",
+    "transaction*", "acid", "isolation level*", "normalization", "normalisation", "join", "joins",
+    "query optimization", "stored procedure*", "primary key", "foreign key", "redis", "cassandra",
+    "dynamodb", "cap theorem", "replication",
+)
+_LLD = (
+    "low level design", "lld", "class diagram*", "object oriented design", "oop", "oops",
+    "design pattern*", "solid principle*", "solid", "singleton", "factory pattern", "builder pattern",
+    "strategy pattern", "observer pattern", "decorator pattern", "adapter pattern", "parking lot",
+    "vending machine", "elevator", "tic tac toe", "library management", "splitwise", "atm machine",
+    "chess game", "dependency injection", "dependency inversion",
+)
 _DESIGN = (
-    "design a", "design an", "design the", "design for", "system design", "architecture*",
+    "design", "design a", "design an", "design the", "design for", "system design", "architecture*",
     "scalab*", "scale", "million users", "billion", "load balancer", "sharding", "high availability",
     "microservice*", "throughput", "how would you build", "url shortener", "rate limiter",
-    "distributed", "fault tolerant", "news feed", "timeline", "ride sharing",
+    "distributed", "fault tolerant", "news feed", "timeline", "ride sharing", "high level design", "hld",
 )
 
 
@@ -107,17 +133,23 @@ def _classify(t: str) -> QuestionType:
         return "small_talk"
     if any(_has(t, k) for k in _BEHAVIORAL):
         return "behavioral"
-    design = sum(_has(t, k) for k in _DESIGN)
-    coding = sum(_has(t, k) for k in _CODING)
+    # Named-domain vocabulary is specific, so each hit is worth more than a generic coding word.
+    scores: dict[QuestionType, int] = {
+        "lld": 2 * sum(_has(t, k) for k in _LLD),
+        "ai": 2 * sum(_has(t, k) for k in _AI),
+        "java": 2 * sum(_has(t, k) for k in _JAVA),
+        "database": 2 * sum(_has(t, k) for k in _DB),
+        "system_design": sum(_has(t, k) for k in _DESIGN),
+        "coding": sum(_has(t, k) for k in _CODING),
+    }
     if re.match(r"^(implement|write|code|reverse|sort|solve)\b", t):
-        coding += 2
+        scores["coding"] += 2
     if re.match(r"^design\b", t):
-        design += 2
-    if design > coding:
-        return "system_design"
-    if coding > 0:
-        return "coding"
-    return "technical"
+        scores["lld" if scores["lld"] else "system_design"] += 2
+    # "hash map" is both a coding and a Java word; an explicit coding verb should win.
+    order: list[QuestionType] = ["lld", "ai", "java", "database", "system_design", "coding"]
+    best = max(order, key=lambda k: (scores[k], -order.index(k)))
+    return best if scores[best] > 0 else "technical"
 
 
 def _detect_one(text: str) -> DetectedQuestion | None:

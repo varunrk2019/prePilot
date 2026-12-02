@@ -34,4 +34,9 @@ describe("reduce", () => {
     expect(s.question).toBeNull();
     expect(s.latency.q).toBe(900);
   });
+
+  it("stores answer warnings per question id", () => {
+    const s = reduce(initialState, { type: "answer_warning", question_id: 2, claims: ["40%"], note: "Check" });
+    expect(s.warnings[2]).toEqual({ claims: ["40%"], note: "Check" });
+  });
 });

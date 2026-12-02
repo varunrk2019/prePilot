@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_cfg, get_db, require_auth
 from app.config import Settings
 from app.db.models import AnswerRow, Chunk, Document, SessionRow, TranscriptTurn
-from app.llm.prompts import SUMMARY_SYSTEM
+from app.llm.prompts import SUMMARY_SYSTEM, fence
 from app.llm.util import complete
 
 router = APIRouter(dependencies=[Depends(require_auth)])
@@ -97,7 +97,7 @@ async def summarise(
     convo = "\n".join(f"{t.speaker}: {t.text}" for t in turns)[-30000:]
     text = await complete(
         request.app.state.llm_getter(), system=SUMMARY_SYSTEM,
-        user=f"<transcript>\n{convo}\n</transcript>", model=cfg.llm_model_fast, max_tokens=600,
+        user=f"<transcript>\n{fence(convo)}\n</transcript>", model=cfg.llm_model_fast, max_tokens=600,
     )
     if not text:
         raise HTTPException(502, "summary unavailable")

@@ -278,6 +278,14 @@ export function App() {
         {!state.answerDone && <span className="cursor">▍</span>}
       </section>
 
+      {!vision && state.currentAnswer !== null && state.warnings[state.currentAnswer] && (
+        <div className="warn" role="alert" data-testid="answer-warning">
+          ⚠ {state.warnings[state.currentAnswer].note}
+          {state.warnings[state.currentAnswer].claims.length > 0 &&
+            ` ${state.warnings[state.currentAnswer].claims.join(", ")}`}
+        </div>
+      )}
+
       <form className="chat" onSubmit={(e) => { e.preventDefault(); answerNow(chat); setChat(""); }}>
         <input ref={chatRef} placeholder="Ask anything…  (⌘⇧Space)" value={chat} onChange={(e) => setChat(e.target.value)} />
       </form>

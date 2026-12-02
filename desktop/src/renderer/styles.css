@@ -32,3 +32,4 @@ footer { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: #9aa
 .score { background: #1a1f26; padding: 8px; border-radius: 6px; font-size: 13px; }
 .answer-item { font-size: 12px; }
 .answer-item .answer { font-size: 13px; padding: 6px; }
+.warn { font-size: 13px; background: #3a2e12; color: #f2b84b; border: 1px solid #6b5316; padding: 6px 8px; border-radius: 6px; }

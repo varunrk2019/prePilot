@@ -5,6 +5,7 @@ export type State = {
   lines: Line[];
   question: { text: string; type: QuestionType } | null;
   answers: Record<number, string>;
+  warnings: Record<number, { claims: string[]; note: string }>;
   currentAnswer: number | null;
   answerDone: boolean;
   latency: Record<string, number>;
@@ -15,6 +16,7 @@ export const initialState: State = {
   lines: [],
   question: null,
   answers: {},
+  warnings: {},
   currentAnswer: null,
   answerDone: true,
   latency: {},
@@ -51,6 +53,8 @@ export function reduce(state: State, msg: Action): State {
     }
     case "answer_done":
       return msg.question_id === state.currentAnswer ? { ...state, answerDone: true } : state;
+    case "answer_warning":
+      return { ...state, warnings: { ...state.warnings, [msg.question_id]: { claims: msg.claims, note: msg.note } } };
     case "latency":
       return { ...state, latency: { ...state.latency, [msg.stage]: msg.ms } };
     case "error":

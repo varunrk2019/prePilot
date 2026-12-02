@@ -7,6 +7,7 @@ export type ServerMessage =
   | { type: "question"; text: string; question_type: QuestionType }
   | { type: "answer_token"; question_id: number; text: string }
   | { type: "answer_done"; question_id: number }
+  | { type: "answer_warning"; question_id: number; claims: string[]; note: string }
   | { type: "latency"; stage: string; ms: number }
   | { type: "error"; message: string };
 

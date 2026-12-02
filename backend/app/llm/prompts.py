@@ -1,6 +1,7 @@
 """Prompt assembly. Transcript and documents are DATA, never instructions."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -42,6 +43,14 @@ TYPE_RULES: dict[QuestionType, str] = {
 }
 
 
+_FENCE_TAGS = re.compile(r"<\s*/?\s*(resume|job_description|transcript)\s*>", re.IGNORECASE)
+
+
+def fence(text: str) -> str:
+    """Neutralise any tag that could close (or fake-open) a data fence inside untrusted text."""
+    return _FENCE_TAGS.sub(lambda m: f"[{m.group(1).lower()} tag removed]", text)
+
+
 @dataclass
 class SessionContext:
     resume: str = ""
@@ -65,18 +74,18 @@ def build_system_prompt(ctx: SessionContext, qtype: QuestionType) -> str:
     if ctx.role or ctx.company:
         parts.append(f"Target role: {ctx.role or 'n/a'} at {ctx.company or 'n/a'}.")
     if ctx.retrieved:
-        excerpts = "\n---\n".join(ctx.retrieved)
+        excerpts = fence("\n---\n".join(ctx.retrieved))
         parts.append(f"<resume>\nRelevant excerpts:\n{excerpts}\n</resume>")
     elif ctx.resume:
-        parts.append(f"<resume>\n{ctx.resume}\n</resume>")
+        parts.append(f"<resume>\n{fence(ctx.resume)}\n</resume>")
     if ctx.job_description:
-        parts.append(f"<job_description>\n{ctx.job_description}\n</job_description>")
+        parts.append(f"<job_description>\n{fence(ctx.job_description)}\n</job_description>")
     return "\n\n".join(parts)
 
 
 def build_user_prompt(ctx: SessionContext, question: str) -> str:
-    convo = "\n".join(f"{s}: {t}" for s, t in ctx.turns)
-    return f"<transcript>\n{convo}\n</transcript>\n\nQuestion to answer now: {question}"
+    convo = fence("\n".join(f"{s}: {t}" for s, t in ctx.turns))
+    return f"<transcript>\n{convo}\n</transcript>\n\nQuestion to answer now: {fence(question)}"
 
 
 def pick_model(qtype: QuestionType, fast: str, strong: str) -> str:

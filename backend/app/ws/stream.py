@@ -26,6 +26,7 @@ from app.db.session import Database
 from app.detect.question import UtteranceBuffer, detect_question
 from app.lib.latency import LatencyTracer
 from app.llm.base import LlmClient
+from app.llm.grounding import unsupported_claims
 from app.llm.prompts import (
     SessionContext,
     build_system_prompt,
@@ -35,6 +36,7 @@ from app.llm.prompts import (
 from app.protocol import (
     AnswerDone,
     AnswerToken,
+    AnswerWarning,
     ErrorMsg,
     Latency,
     QuestionDetected,
@@ -129,6 +131,8 @@ class Session:
                 await self.send(AnswerToken(question_id=qid, text=tok))
             await self.send(AnswerDone(question_id=qid))
             full = "".join(collected)
+            if full and qtype == "behavioral":
+                await self.warn_if_unsupported(qid, question, full)
             if full:
                 sid = self.session_id
                 self.persist(lambda d: d.add(
@@ -138,6 +142,21 @@ class Session:
         except Exception as exc:  # noqa: BLE001
             log.error("answer failed: %s", type(exc).__name__)
             await self.send(ErrorMsg(message="answer failed"))
+
+    async def warn_if_unsupported(self, qid: int, question: str, answer: str) -> None:
+        """Flag invented numbers/names in a first-person experience answer."""
+        sources = [*self.ctx.retrieved, self.ctx.resume, self.ctx.job_description]
+        sources = [s for s in sources if s.strip()]
+        if not sources:
+            await self.send(AnswerWarning(
+                question_id=qid, claims=[],
+                note="No résumé loaded: this example is made up. Use a real one of your own."))
+            return
+        claims = unsupported_claims(answer, sources, question)
+        if claims:
+            await self.send(AnswerWarning(
+                question_id=qid, claims=claims[:8],
+                note="Not found in your résumé or job description. Check before saying."))
 
     async def pump_audio(self) -> None:
         while True:

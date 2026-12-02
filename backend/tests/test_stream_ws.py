@@ -93,3 +93,50 @@ def test_billing_gate_blocks_after_free_sessions(make_client):
         msg = json.loads(ws.receive_text())
     assert msg["type"] == "error" and "credits" in msg["message"]
     assert client.get("/billing/status").json()["free_sessions_left"] == 0
+
+
+def test_invented_claims_in_behavioral_answer_trigger_warning(make_client):
+    from app.llm.fake import FakeLlm
+
+    llm = FakeLlm(["At Globex I cut costs by 40% ", "and led 25 engineers."])
+    client = make_client(llm=llm)
+    with client.websocket_connect("/ws/stream?speaker=user&token=s3cret") as ws:
+        ws.send_text(json.dumps({"type": "context", "resume": "Backend engineer at Acme. Built APIs."}))
+        ws.send_text(json.dumps({"type": "answer_now", "text": "Tell me about a time you led a project"}))
+        msgs = [json.loads(ws.receive_text()) for _ in range(5)]  # latency, 2 tokens, done, warning
+    warn = next(m for m in msgs if m["type"] == "answer_warning")
+    claims = warn["claims"]
+    assert "40%" in claims and "Globex" in claims and any(c.startswith("25") for c in claims)
+
+
+def test_supported_behavioral_answer_has_no_warning(make_client):
+    from app.llm.fake import FakeLlm
+
+    client = make_client(llm=FakeLlm(["I built APIs at Acme."]))
+    with client.websocket_connect("/ws/stream?speaker=user&token=s3cret") as ws:
+        ws.send_text(json.dumps({"type": "context", "resume": "Backend engineer at Acme. Built APIs."}))
+        ws.send_text(json.dumps({"type": "answer_now", "text": "Tell me about a time you led a project"}))
+        msgs = [json.loads(ws.receive_text()) for _ in range(3)]  # latency, token, done
+        assert msgs[-1]["type"] == "answer_done"
+        ws.send_text(json.dumps({"type": "answer_now", "text": "Explain what a mutex is"}))
+        nxt = json.loads(ws.receive_text())
+    assert nxt["type"] != "answer_warning"  # nothing was queued behind the first answer
+
+
+def test_behavioral_answer_without_resume_says_it_is_invented(make_client):
+    client = make_client()
+    with client.websocket_connect("/ws/stream?speaker=user&token=s3cret") as ws:
+        ws.send_text(json.dumps({"type": "answer_now", "text": "Tell me about a time you failed"}))
+        msgs = [json.loads(ws.receive_text()) for _ in range(6)]
+    warn = next(m for m in msgs if m["type"] == "answer_warning")
+    assert "No résumé" in warn["note"]
+
+
+def test_technical_answers_are_not_grounding_checked(make_client):
+    from app.llm.fake import FakeLlm
+
+    client = make_client(llm=FakeLlm(["A mutex guards 1 critical section; O(1) lock in 64 bits."]))
+    with client.websocket_connect("/ws/stream?speaker=user&token=s3cret") as ws:
+        ws.send_text(json.dumps({"type": "answer_now", "text": "Explain what a mutex is"}))
+        msgs = [json.loads(ws.receive_text()) for _ in range(3)]
+    assert all(m["type"] != "answer_warning" for m in msgs)

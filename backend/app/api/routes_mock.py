@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import get_cfg, require_auth
 from app.config import Settings
-from app.llm.prompts import MOCK_QUESTION_SYSTEM, MOCK_SCORE_SYSTEM
+from app.llm.prompts import MOCK_QUESTION_SYSTEM, MOCK_SCORE_SYSTEM, fence
 from app.llm.util import complete, extract_json
 
 router = APIRouter(prefix="/mock", dependencies=[Depends(require_auth)])
@@ -28,10 +28,10 @@ class ScoreIn(BaseModel):
 
 @router.post("/question")
 async def mock_question(body: QuestionIn, request: Request, cfg: Settings = Depends(get_cfg)) -> dict:
-    prev = "\n".join(f"- {q}" for q in body.previous) or "(none)"
+    prev = fence("\n".join(f"- {q}" for q in body.previous)) or "(none)"
     user = (
         f"Role: {body.role or 'n/a'} at {body.company or 'n/a'}. Type: {body.kind}. "
-        f"Difficulty: {body.difficulty}.\n<job_description>\n{body.job_description}\n"
+        f"Difficulty: {body.difficulty}.\n<job_description>\n{fence(body.job_description)}\n"
         f"</job_description>\nPrevious questions:\n{prev}"
     )
     text = await complete(request.app.state.llm_getter(), system=MOCK_QUESTION_SYSTEM, user=user,
@@ -50,8 +50,8 @@ def _clamp(v: object) -> int:
 
 @router.post("/score")
 async def mock_score(body: ScoreIn, request: Request, cfg: Settings = Depends(get_cfg)) -> dict:
-    user = (f"Role: {body.role or 'n/a'}\n<question>\n{body.question}\n</question>\n"
-            f"<answer>\n{body.answer}\n</answer>")
+    user = (f"Role: {body.role or 'n/a'}\n<question>\n{fence(body.question)}\n</question>\n"
+            f"<answer>\n{fence(body.answer)}\n</answer>")
     text = await complete(request.app.state.llm_getter(), system=MOCK_SCORE_SYSTEM, user=user,
                           model=cfg.llm_model_fast, max_tokens=400)
     obj = extract_json(text)

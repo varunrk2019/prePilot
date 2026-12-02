@@ -44,3 +44,12 @@ class AnswerToken(BaseModel):
 class AnswerDone(BaseModel):
     type: Literal["answer_done"] = "answer_done"
     question_id: int
+
+
+class AnswerWarning(BaseModel):
+    """Claims in a finished answer that the candidate's documents do not support."""
+
+    type: Literal["answer_warning"] = "answer_warning"
+    question_id: int
+    claims: list[str]
+    note: str = ""

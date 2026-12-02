@@ -42,8 +42,21 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
 - CORS allows only localhost origins and `null` (Electron file://).
 - Fake providers (`STT_PROVIDER=fake`, `LLM_PROVIDER=fake`) give a full offline demo.
 
+## Answer correctness (what is and is not guaranteed)
+- No test can prove an LLM answer is factually right. What is enforced:
+  - `detect/question.py` normalises ASR text (fillers, indirect openers), matches whole words, handles
+    multi-sentence turns. Accuracy corpus in `tests/data/corpus.py` (+ ASR-style variants).
+  - `llm/grounding.py` flags numbers/names in behavioral answers that are not in the resume/JD ->
+    `answer_warning` message -> amber banner in the overlay. Misses names at sentence start.
+  - `llm/prompts.py` `fence()` stops untrusted text (resume, JD, transcript, mock Q/A) from closing its
+    own data tag. Every prompt that embeds untrusted text must use it.
+  - `app/evalkit.py` + `scripts/eval_answers.py`: measures real answers (required terms, invented claims,
+    length, code + complexity, injection resistance; `--judge` adds a model second opinion).
+
 ## Testing
-- Backend: `bash scripts/check.sh` (ruff, mypy, pytest).
+- Backend: `bash scripts/check.sh` (ruff, mypy, pytest). ~800 tests incl. seeded fuzz/stress and a
+  live-server concurrency test (`scripts/stress_live.py`).
+- Real answer quality (needs keys): `cd backend && .venv/bin/python scripts/eval_answers.py --repeats 3 --judge`.
 - Desktop: `cd desktop && npm run typecheck && npm test`.
 - End to end (real server + built UI in headless Chromium, fake mic): `cd desktop && npm run build`
   then `node e2e/e2e.cjs` from the repo root (needs Playwright Chromium and the backend venv).

@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 import websockets
 
+from app.config import ConfigError
 from app.stt.base import SttEvent
 
 
@@ -21,7 +22,10 @@ class DeepgramStt:
         endpointing_ms: int = 700,
     ) -> None:
         if not api_key:
-            raise ValueError("DEEPGRAM_API_KEY is not set")
+            raise ConfigError(
+                "Speech-to-text is not configured: add DEEPGRAM_API_KEY to your .env file "
+                "(or set STT_PROVIDER=fake for the offline demo), then restart the backend."
+            )
         self._api_key = api_key
         self._params = {
             "model": model,

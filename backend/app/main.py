@@ -5,8 +5,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Query, WebSocket
+from fastapi import FastAPI, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api import (
     routes_billing,
@@ -16,10 +17,10 @@ from app.api import (
     routes_sessions,
     routes_vision,
 )
-from app.config import Settings, get_settings
+from app.config import ConfigError, Settings, get_settings
 from app.db.session import Database
 from app.llm import make_llm
-from app.protocol import Speaker
+from app.protocol import ErrorMsg, Speaker
 from app.stt import make_stt
 from app.ws.stream import handle_stream
 
@@ -53,6 +54,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.llm_getter = llm_getter
 
+    @app.exception_handler(ConfigError)
+    async def config_error(_request: Request, exc: ConfigError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "stt": cfg.stt_provider, "llm": cfg.llm_provider}
@@ -71,7 +76,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not token or not secrets.compare_digest(token, cfg.app_secret):
             await ws.close(code=1008)
             return
-        await handle_stream(ws, speaker, make_stt(cfg), llm_getter(), cfg, app.state.db, session_id)
+        try:
+            stt = make_stt(cfg)
+            llm = llm_getter()
+        except ConfigError as exc:
+            # Accept first so the client can show WHY, instead of a bare failed connection.
+            await ws.accept()
+            await ws.send_text(ErrorMsg(message=str(exc)).model_dump_json())
+            await ws.close(code=1011)
+            return
+        await handle_stream(ws, speaker, stt, llm, cfg, app.state.db, session_id)
 
     return app
 

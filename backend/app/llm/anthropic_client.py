@@ -10,6 +10,8 @@ from collections.abc import AsyncIterator
 
 import httpx
 
+from app.config import ConfigError
+
 log = logging.getLogger("preppilot.llm")
 API_URL = "https://api.anthropic.com/v1/messages"
 
@@ -31,7 +33,10 @@ def parse_sse_text_delta(data: str) -> str | None:
 class AnthropicLlm:
     def __init__(self, api_key: str, timeout_s: float = 30.0) -> None:
         if not api_key:
-            raise ValueError("ANTHROPIC_API_KEY is not set")
+            raise ConfigError(
+                "The AI model is not configured: add ANTHROPIC_API_KEY to your .env file "
+                "(or set LLM_PROVIDER=fake for the offline demo), then restart the backend."
+            )
         self._headers = {
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",

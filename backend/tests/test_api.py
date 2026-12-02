@@ -148,3 +148,47 @@ def test_postgres_database_url_gives_a_clear_error():
     with pytest.raises(ValidationError, match="sqlite:///./preppilot.db"):
         Settings(_env_file=None, database_url="postgres://u:p@localhost:5432/db")
     assert Settings(_env_file=None, database_url="sqlite:///./x.db").database_url == "sqlite:///./x.db"
+
+
+def _real_provider_client(tmp_path, **overrides):
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    cfg = Settings(_env_file=None, app_secret="s3cret", database_url=f"sqlite:///{tmp_path / 'c.db'}",
+                   **overrides)
+    client = TestClient(create_app(cfg))
+    client.headers.update({"Authorization": "Bearer s3cret"})
+    return client
+
+
+def test_missing_deepgram_key_is_reported_over_the_socket(tmp_path):
+    import json
+
+    client = _real_provider_client(tmp_path, stt_provider="deepgram", deepgram_api_key="",
+                                   llm_provider="fake")
+    with client.websocket_connect("/ws/stream?token=s3cret") as ws:
+        msg = json.loads(ws.receive_text())
+    assert msg["type"] == "error" and "DEEPGRAM_API_KEY" in msg["message"]
+    assert "STT_PROVIDER=fake" in msg["message"]
+    client.app.state.db.dispose()
+
+
+def test_missing_anthropic_key_is_reported_over_the_socket(tmp_path):
+    import json
+
+    client = _real_provider_client(tmp_path, stt_provider="fake", llm_provider="anthropic",
+                                   anthropic_api_key="")
+    with client.websocket_connect("/ws/stream?token=s3cret") as ws:
+        msg = json.loads(ws.receive_text())
+    assert msg["type"] == "error" and "ANTHROPIC_API_KEY" in msg["message"]
+    client.app.state.db.dispose()
+
+
+def test_missing_anthropic_key_gives_a_clear_http_error(tmp_path):
+    client = _real_provider_client(tmp_path, stt_provider="fake", llm_provider="anthropic",
+                                   anthropic_api_key="")
+    r = client.post("/mock/question", json={"role": "SWE"})
+    assert r.status_code == 503 and "ANTHROPIC_API_KEY" in r.json()["detail"]
+    client.app.state.db.dispose()

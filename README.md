@@ -12,6 +12,13 @@ cd backend && uv venv .venv && uv pip install --python .venv/bin/python -e '.[de
 .venv/bin/uvicorn app.main:app --port 8787
 ```
 
+macOS quick start (installs everything, asks for your keys in hidden prompts):
+
+```
+bash scripts/setup_mac.sh
+cd backend && .venv/bin/python scripts/real_e2e.py   # speaks a question into the real pipeline
+```
+
 Desktop overlay (needs the backend running):
 
 ```

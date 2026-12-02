@@ -29,4 +29,14 @@ detection -> streamed short answers in an overlay. Mock-interview mode for pract
 
 ## Phases
 1 audio+STT (done backend) | 2 LLM answers+overlay+hotkeys (backend done) | 3 resume RAG+sessions | 4 screenshot, mock interview, billing.
-Desktop (Electron) and frontend (Next.js) are not built yet.
+Desktop app code is written and type-checked/unit-tested on Linux, but has NOT been run on a Mac yet
+(audio capture, hotkeys and overlay need real macOS testing). Frontend (Next.js) is not built yet.
+
+## Desktop (desktop/, Electron + React + TS + Vite)
+- Commands: `cd desktop && npm install && npm run dev` (needs the backend on :8787); `npm run typecheck`; `npm test`.
+- `src/main/main.ts` frameless always-on-top window, global hotkeys, system-audio loopback handler
+  (`setDisplayMediaRequestHandler`, audio: "loopback", macOS 13+, needs Screen Recording permission).
+- `src/renderer/audio/` PCM conversion (16 kHz int16) + capture; `ws/client.ts` WebSocket client;
+  `state.ts` reducer for server messages; `App.tsx` overlay UI and consent screen.
+- `src/shared/protocol.ts` mirrors `backend/app/protocol.py`: change both together.
+- Never add content-protection / screen-share hiding: the app is meant to be used transparently.

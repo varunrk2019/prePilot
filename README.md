@@ -11,6 +11,15 @@ cd backend && uv venv .venv && uv pip install --python .venv/bin/python -e '.[de
 .venv/bin/uvicorn app.main:app --port 8787
 ```
 
+Desktop overlay (needs the backend running):
+
+```
+cd desktop && npm install && npm run dev
+```
+
+On macOS, grant Screen Recording (system audio) and Microphone permission to your terminal/Electron
+when asked, then restart. Set `STT_PROVIDER=fake` / `LLM_PROVIDER=fake` in `.env` to try without keys.
+
 Copy `.env.example` to `.env` and set `DEEPGRAM_API_KEY` (set `STT_PROVIDER=fake` to run offline).
 
 Consent: tell all participants if a call is transcribed. Many employers prohibit AI help in

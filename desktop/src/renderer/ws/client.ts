@@ -5,13 +5,17 @@ export class StreamClient {
   constructor(
     private readonly baseUrl: string,
     private readonly speaker: Speaker,
+    private readonly token: string,
+    private readonly sessionId: number | null,
     private readonly onMessage: (m: ServerMessage) => void,
     private readonly onClose: () => void,
   ) {}
 
   connect(context: ContextFrame): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${this.baseUrl}/ws/stream?speaker=${this.speaker}`);
+      const q = new URLSearchParams({ speaker: this.speaker, token: this.token });
+      if (this.sessionId !== null) q.set("session_id", String(this.sessionId));
+      const ws = new WebSocket(`${this.baseUrl}/ws/stream?${q.toString()}`);
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
         ws.send(JSON.stringify(context));

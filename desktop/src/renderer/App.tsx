@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { AnswerStyle, ContextFrame } from "../shared/protocol";
+import { Api, type Billing } from "./api";
 import { startCapture, type CaptureHandle } from "./audio/capture";
 import { initialState, reduce } from "./state";
+import { HistoryTab } from "./tabs/HistoryTab";
+import { MockTab } from "./tabs/MockTab";
 import { StreamClient } from "./ws/client";
 
 type Settings = {
   backendUrl: string;
+  token: string;
   resume: string;
   job_description: string;
   role: string;
@@ -16,6 +20,7 @@ type Settings = {
 
 const DEFAULTS: Settings = {
   backendUrl: "ws://localhost:8787",
+  token: "dev-secret-change-me",
   resume: "",
   job_description: "",
   role: "",
@@ -49,6 +54,10 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [chat, setChat] = useState("");
   const [opacity, setOpacity] = useState(1);
+  const [tab, setTab] = useState<"live" | "mock" | "history">("live");
+  const [vision, setVision] = useState("");
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const api = useMemo(() => new Api(settings.backendUrl, settings.token), [settings.backendUrl, settings.token]);
 
   const clients = useRef<{ interviewer?: StreamClient; user?: StreamClient }>({});
   const captures = useRef<CaptureHandle[]>([]);
@@ -79,29 +88,42 @@ export function App() {
       style: settings.style,
       language: settings.language,
     };
+    let sessionId: number;
+    try {
+      sessionId = (await api.createSession({
+        company: settings.company, role: settings.role, kind: "interview", job_description: settings.job_description,
+      })).id;
+    } catch (e) {
+      setStatus(e instanceof Error && e.message.includes("token")
+        ? "Wrong token: it must match APP_SECRET in your backend .env."
+        : "Cannot reach the backend. Is it running on " + settings.backendUrl + "?");
+      return;
+    }
     try {
       for (const speaker of ["interviewer", "user"] as const) {
-        const client = new StreamClient(settings.backendUrl, speaker, dispatch, () => setRunning(false));
+        const client = new StreamClient(settings.backendUrl, speaker, settings.token, sessionId, dispatch, () => setRunning(false));
         await client.connect(context);
         clients.current[speaker] = client;
       }
     } catch {
-      setStatus("Cannot reach the backend. Is it running on " + settings.backendUrl + "?");
+      setStatus("Cannot open the audio stream to " + settings.backendUrl);
       stop();
       return;
     }
     setRunning(true);
-    const problems: string[] = [];
-    for (const speaker of ["interviewer", "user"] as const) {
-      try {
+    const speakers = ["interviewer", "user"] as const;
+    // Start both captures in parallel so a stuck system-audio prompt never blocks the microphone.
+    const results = await Promise.allSettled(
+      speakers.map(async (speaker) => {
         const handle = await startCapture(speaker, (chunk) => clients.current[speaker]?.sendAudio(chunk));
         captures.current.push(handle);
-      } catch (e) {
-        problems.push(`${speaker}: ${e instanceof Error ? e.message : "capture failed"}`);
-      }
-    }
+      }),
+    );
+    const problems = results.flatMap((r, i) =>
+      r.status === "rejected" ? [`${speakers[i]}: ${r.reason instanceof Error ? r.reason.message : "capture failed"}`] : [],
+    );
     setStatus(problems.join(" | "));
-  }, [settings, stop]);
+  }, [settings, stop, api]);
 
   const answerNow = useCallback((text: string) => {
     const t = text.trim();
@@ -109,18 +131,35 @@ export function App() {
     if (t) clients.current.interviewer?.sendJson({ type: "answer_now", text: t });
   }, []);
 
+  const screenshotAnswer = useCallback(async () => {
+    if (!window.api) {
+      setStatus("Screenshots need the desktop app.");
+      return;
+    }
+    setStatus("Reading your screen…");
+    try {
+      const png = await window.api.captureScreen();
+      if (!png) throw new Error("no screen captured: grant Screen Recording permission");
+      const { text } = await api.visionAnswer(png, settings.language);
+      setVision(text);
+      setStatus("");
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "screenshot failed");
+    }
+  }, [api, settings.language]);
+
   useEffect(() => {
     return window.api?.onHotkey((action) => {
       if (action === "answer") {
         const last = [...linesRef.current].reverse().find((l) => l.speaker === "interviewer" && l.final);
         if (last) answerNow(last.text);
       } else if (action === "chat") chatRef.current?.focus();
-      else if (action === "clear") dispatch({ type: "clear" });
+      else if (action === "clear") { dispatch({ type: "clear" }); setVision(""); }
       else if (action === "scroll_up") answerRef.current?.scrollBy({ top: -120, behavior: "smooth" });
       else if (action === "scroll_down") answerRef.current?.scrollBy({ top: 120, behavior: "smooth" });
-      else if (action === "screenshot") setStatus("Screenshot answers arrive in Phase 4.");
+      else if (action === "screenshot") void screenshotAnswer();
     });
-  }, [answerNow]);
+  }, [answerNow, screenshotAnswer]);
 
   useEffect(() => stop, [stop]);
 
@@ -128,7 +167,8 @@ export function App() {
     answerRef.current?.scrollTo({ top: answerRef.current.scrollHeight });
   }, [state.answers]);
 
-  const answer = state.currentAnswer !== null ? state.answers[state.currentAnswer] ?? "" : "";
+  const liveAnswer = state.currentAnswer !== null ? state.answers[state.currentAnswer] ?? "" : "";
+  const answer = vision || liveAnswer;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings((s) => ({ ...s, [k]: v }));
 
   if (!consented) {
@@ -168,6 +208,19 @@ export function App() {
       {showSettings && (
         <section className="settings">
           <label>Backend URL<input value={settings.backendUrl} onChange={(e) => set("backendUrl", e.target.value)} /></label>
+          <label>Token (APP_SECRET)<input type="password" value={settings.token} onChange={(e) => set("token", e.target.value)} /></label>
+          <label>Upload resume (pdf, docx, txt, md)
+            <input type="file" accept=".pdf,.docx,.txt,.md" onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              try { const d = await api.uploadResume(f); setStatus(`Resume saved: ${d.filename} (${d.chars} chars)`); }
+              catch (err) { setStatus(err instanceof Error ? err.message : "upload failed"); }
+            }} />
+          </label>
+          <div className="row">
+            <button onClick={async () => { try { setBilling(await api.billing()); } catch { setBilling(null); setStatus("Cannot load billing status"); } }}>Check usage</button>
+            {billing && <small>{billing.free_sessions_left} free sessions left · {billing.balance_minutes} credit min</small>}
+          </div>
           <div className="row">
             <label>Role<input value={settings.role} onChange={(e) => set("role", e.target.value)} /></label>
             <label>Company<input value={settings.company} onChange={(e) => set("company", e.target.value)} /></label>
@@ -193,8 +246,22 @@ export function App() {
         </section>
       )}
 
+      <nav className="tabs">
+        {(["live", "mock", "history"] as const).map((t) => (
+          <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
+            {t === "live" ? "Live" : t === "mock" ? "Mock interview" : "History"}
+          </button>
+        ))}
+      </nav>
+
       {status && <div className="status">{status}</div>}
       {state.error && <div className="status err">{state.error}</div>}
+
+      {tab === "mock" && (
+        <MockTab api={api} role={settings.role} company={settings.company} jobDescription={settings.job_description} />
+      )}
+      {tab === "history" && <HistoryTab api={api} />}
+      {tab === "live" && <>
 
       <section className="transcript">
         {state.lines.slice(-8).map((l, i) => (
@@ -215,7 +282,10 @@ export function App() {
         <input ref={chatRef} placeholder="Ask anything…  (⌘⇧Space)" value={chat} onChange={(e) => setChat(e.target.value)} />
       </form>
 
+      </>}
+
       <footer>
+        {tab === "live" && <button onClick={() => void screenshotAnswer()}>📷 Screenshot answer</button>}
         {Object.entries(state.latency).map(([k, v]) => (
           <span key={k}>{k.replaceAll("_", " ")}: {Math.round(v)} ms</span>
         ))}

@@ -12,3 +12,5 @@ celerybeat-schedule*
 ruff_cache/
 .ruff_cache/
 .mypy_cache/
+*.db
+*.sqlite3

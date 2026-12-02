@@ -3,7 +3,8 @@
 Real-time AI interview and meeting copilot: live transcription, question detection, and short
 suggested answers in a floating overlay, plus a mock-interview mode.
 
-Status: Phase 1 backend (live transcription + question detection). See `CLAUDE.md` for commands.
+Status: backend (STT stream, answers, sessions, resume retrieval, mock interview, screenshot answers) and
+Electron overlay are built. See `CLAUDE.md` for architecture, commands and what is not verified yet.
 
 ```
 cd backend && uv venv .venv && uv pip install --python .venv/bin/python -e '.[dev]'

@@ -13,10 +13,16 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import WebSocket
 
+from app.billing.service import record_usage, start_session
 from app.config import Settings
+from app.db.models import AnswerRow, SessionRow, TranscriptTurn
+from app.db.session import Database
 from app.detect.question import UtteranceBuffer, detect_question
 from app.lib.latency import LatencyTracer
 from app.llm.base import LlmClient
@@ -36,6 +42,7 @@ from app.protocol import (
     Speaker,
     Transcript,
 )
+from app.rag.service import retrieve_context
 from app.stt.base import SttProvider
 
 log = logging.getLogger("preppilot.stream")
@@ -55,13 +62,38 @@ def apply_context_frame(ctx: SessionContext, frame: dict) -> None:
 
 class Session:
     def __init__(self, ws: WebSocket, speaker: Speaker, stt: SttProvider, llm: LlmClient,
-                 cfg: Settings) -> None:
+                 cfg: Settings, db: Database | None = None, session_id: int | None = None) -> None:
         self.ws, self.speaker, self.stt, self.llm, self.cfg = ws, speaker, stt, llm, cfg
+        self.db, self.session_id = db, session_id
         self.ctx = SessionContext()
         self.tracer = LatencyTracer()
         self.buffer = UtteranceBuffer()
         self.question_id = 0
         self.answer_task: asyncio.Task[None] | None = None
+
+    def persist(self, fn: Callable[[Any], None]) -> None:
+        """Run a DB write for this session; never let a storage error break the live stream."""
+        if self.db is None or self.session_id is None:
+            return
+        try:
+            with self.db.session() as db:
+                fn(db)
+        except Exception as exc:  # noqa: BLE001
+            log.error("persist failed: %s", type(exc).__name__)
+
+    def record_turn(self, speaker: str, text: str) -> None:
+        sid = self.session_id
+        self.persist(lambda d: d.add(TranscriptTurn(session_id=sid, speaker=speaker, text=text)))
+
+    def retrieve(self, question: str) -> list[str]:
+        if self.db is None:
+            return []
+        try:
+            with self.db.session() as db:
+                return retrieve_context(db, self.session_id, question)
+        except Exception as exc:  # noqa: BLE001
+            log.error("retrieval failed: %s", type(exc).__name__)
+            return []
 
     async def send(self, model) -> None:  # noqa: ANN001 - any pydantic message
         await self.ws.send_text(model.model_dump_json())
@@ -77,10 +109,12 @@ class Session:
     async def _run_answer(self, qid: int, question: str, qtype: QuestionType) -> None:
         tracer = LatencyTracer()
         tracer.mark("question")
+        self.ctx.retrieved = self.retrieve(question)
         system = build_system_prompt(self.ctx, qtype)
         user = build_user_prompt(self.ctx, question)
         model = pick_model(qtype, self.cfg.llm_model_fast, self.cfg.llm_model_strong)
         first = True
+        collected: list[str] = []
         try:
             async for tok in self.llm.stream(
                 system=system, user=user, model=model, max_tokens=self.cfg.llm_max_tokens
@@ -91,8 +125,14 @@ class Session:
                     ms = tracer.between("question", "first_token")
                     if ms is not None:
                         await self.send(Latency(stage="question_to_first_token", ms=ms))
+                collected.append(tok)
                 await self.send(AnswerToken(question_id=qid, text=tok))
             await self.send(AnswerDone(question_id=qid))
+            full = "".join(collected)
+            if full:
+                sid = self.session_id
+                self.persist(lambda d: d.add(
+                    AnswerRow(session_id=sid, question=question, qtype=qtype, text=full)))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -142,6 +182,7 @@ class Session:
             if not utterance:
                 continue
             self.ctx.add_turn(self.speaker, utterance)
+            self.record_turn(self.speaker, utterance)
             if self.speaker != "interviewer":
                 continue
             found = detect_question(utterance)
@@ -153,10 +194,29 @@ class Session:
 
 
 async def handle_stream(
-    ws: WebSocket, speaker: Speaker, stt: SttProvider, llm: LlmClient, cfg: Settings
+    ws: WebSocket, speaker: Speaker, stt: SttProvider, llm: LlmClient, cfg: Settings,
+    db: Database | None = None, session_id: int | None = None,
 ) -> None:
     await ws.accept()
-    sess = Session(ws, speaker, stt, llm, cfg)
+    sess = Session(ws, speaker, stt, llm, cfg, db, session_id)
+
+    if db is not None and session_id is not None:
+        with db.session() as d:
+            row = d.get(SessionRow, session_id)
+            if row is None:
+                await sess.send(ErrorMsg(message="unknown session"))
+                await ws.close(code=1008)
+                return
+            sess.ctx.role, sess.ctx.company = row.role, row.company
+            sess.ctx.job_description = row.job_description
+            if speaker == "interviewer":
+                ok, reason = start_session(d, cfg, session_id)
+                if not ok:
+                    await sess.send(ErrorMsg(message=reason))
+                    await ws.close(code=1008)
+                    return
+
+    started = time.monotonic()
     try:
         await stt.start()
     except Exception as exc:  # log class only: messages may contain secrets
@@ -174,4 +234,11 @@ async def handle_stream(
         for t in tasks:
             t.cancel()
         await stt.close()
+        if speaker == "interviewer" and db is not None and session_id is not None:
+            secs = int(time.monotonic() - started)
+            try:
+                with db.session() as d:
+                    record_usage(d, session_id, secs)
+            except Exception as exc:  # noqa: BLE001
+                log.error("usage record failed: %s", type(exc).__name__)
         # Audio is never persisted (STORE_AUDIO=false); nothing to delete here.

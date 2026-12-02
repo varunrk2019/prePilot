@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld("api", {
     return () => ipcRenderer.removeListener("hotkey", handler);
   },
   setOpacity: (v: number) => ipcRenderer.invoke("set-opacity", v),
+  captureScreen: (): Promise<string | null> => ipcRenderer.invoke("capture-screen"),
   quit: () => ipcRenderer.invoke("quit"),
 });

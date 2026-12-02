@@ -24,3 +24,11 @@ label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color:
 footer { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: #9aa4b2; }
 .consent { justify-content: center; font-size: 14px; line-height: 1.5; }
 .consent ul { padding-left: 18px; }
+
+.tabs { display: flex; gap: 4px; }
+.tabs button.active { background: #343d49; }
+.tab { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow: auto; }
+.session-row { text-align: left; }
+.score { background: #1a1f26; padding: 8px; border-radius: 6px; font-size: 13px; }
+.answer-item { font-size: 12px; }
+.answer-item .answer { font-size: 13px; padding: 6px; }

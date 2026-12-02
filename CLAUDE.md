@@ -28,15 +28,23 @@ detection -> streamed short answers in an overlay. Mock-interview mode for pract
 - Ruff rules E,F,I,B,W; no new `noqa`/`type: ignore` beyond existing Protocol overrides.
 
 ## Phases
-1 audio+STT (done backend) | 2 LLM answers+overlay+hotkeys (backend done) | 3 resume RAG+sessions | 4 screenshot, mock interview, billing.
-Desktop app code is written and type-checked/unit-tested on Linux, but has NOT been run on a Mac yet
-(audio capture, hotkeys and overlay need real macOS testing). Frontend (Next.js) is not built yet.
+1 audio+STT, 2 LLM answers+overlay+hotkeys, 3 resume RAG + sessions, 4 screenshot, mock interview, billing
+meter: all built and tested on Linux (see Testing). NOT yet verified: real Deepgram/Anthropic calls,
+macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js web dashboard (not built).
 
-## Desktop (desktop/, Electron + React + TS + Vite)
-- Commands: `cd desktop && npm install && npm run dev` (needs the backend on :8787); `npm run typecheck`; `npm test`.
-- `src/main/main.ts` frameless always-on-top window, global hotkeys, system-audio loopback handler
-  (`setDisplayMediaRequestHandler`, audio: "loopback", macOS 13+, needs Screen Recording permission).
-- `src/renderer/audio/` PCM conversion (16 kHz int16) + capture; `ws/client.ts` WebSocket client;
-  `state.ts` reducer for server messages; `App.tsx` overlay UI and consent screen.
-- `src/shared/protocol.ts` mirrors `backend/app/protocol.py`: change both together.
-- Never add content-protection / screen-share hiding: the app is meant to be used transparently.
+## Backend additions
+- `db/` SQLAlchemy (SQLite default via DATABASE_URL): sessions, documents, chunks, transcript turns,
+  answers, credit ledger. `rag/` parse (txt/md/pdf/docx) -> chunk -> BM25 retrieval (no embeddings yet).
+- `api/` REST (bearer APP_SECRET): sessions CRUD + summary, documents, `/mock/question|score`,
+  `/vision/answer`, `/billing/status|grant`. WebSocket takes `?token=&session_id=&speaker=`.
+- `billing/service.py`: first FREE_SESSIONS free, then per-second credits. `/billing/grant` only with
+  DEV_CREDIT_GRANTS=true. There is no payment provider yet.
+- CORS allows only localhost origins and `null` (Electron file://).
+- Fake providers (`STT_PROVIDER=fake`, `LLM_PROVIDER=fake`) give a full offline demo.
+
+## Testing
+- Backend: `bash scripts/check.sh` (ruff, mypy, pytest).
+- Desktop: `cd desktop && npm run typecheck && npm test`.
+- End to end (real server + built UI in headless Chromium, fake mic): `cd desktop && npm run build`
+  then `node e2e/e2e.cjs` from the repo root (needs Playwright Chromium and the backend venv).
+- Latency: `python backend/scripts/benchmark_latency.py -n 10` against a running backend.

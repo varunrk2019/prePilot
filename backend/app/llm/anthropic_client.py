@@ -40,14 +40,28 @@ class AnthropicLlm:
         self._timeout = timeout_s
 
     async def stream(  # type: ignore[override]
-        self, *, system: str, user: str, model: str, max_tokens: int
+        self,
+        *,
+        system: str,
+        user: str,
+        model: str,
+        max_tokens: int,
+        image_b64: str | None = None,
+        image_media_type: str = "image/png",
     ) -> AsyncIterator[str]:
+        content: str | list[dict] = user
+        if image_b64:
+            content = [
+                {"type": "image", "source": {"type": "base64", "media_type": image_media_type,
+                                              "data": image_b64}},
+                {"type": "text", "text": user},
+            ]
         body = {
             "model": model,
             "max_tokens": max_tokens,
             "stream": True,
             "system": system,
-            "messages": [{"role": "user", "content": user}],
+            "messages": [{"role": "user", "content": content}],
         }
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:

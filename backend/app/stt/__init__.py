@@ -8,7 +8,7 @@ __all__ = ["SttEvent", "SttProvider", "make_stt"]
 
 def make_stt(settings: Settings) -> SttProvider:
     if settings.stt_provider == "fake":
-        return FakeStt()
+        return FakeStt.demo()
     return DeepgramStt(
         api_key=settings.deepgram_api_key,
         model=settings.deepgram_model,

@@ -65,6 +65,13 @@ ipcMain.handle("set-opacity", (_e, value: unknown) => {
   const v = typeof value === "number" ? Math.min(1, Math.max(0.3, value)) : 1;
   win?.setOpacity(v);
 });
+ipcMain.handle("capture-screen", async () => {
+  const sources = await desktopCapturer.getSources({
+    types: ["screen"],
+    thumbnailSize: { width: 1600, height: 1000 },
+  });
+  return sources[0]?.thumbnail.toPNG().toString("base64") ?? null;
+});
 ipcMain.handle("quit", () => app.quit());
 
 void app.whenReady().then(() => {

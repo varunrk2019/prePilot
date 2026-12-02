@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
     server_port: int = 8787
     app_secret: str = "dev-secret-change-me"
@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     llm_model_fast: str = "claude-haiku-5-5"
     llm_model_strong: str = "claude-sonnet-5-5"
     llm_max_tokens: int = 600
+
+    # Persistence (SQLite by default; any SQLAlchemy URL works)
+    database_url: str = "sqlite:///./preppilot.db"
+
+    # Billing: first N sessions free, then per-second credits
+    free_sessions: int = 10
+    dev_credit_grants: bool = False  # enables POST /billing/grant (testing only)
 
     # Privacy: audio is never stored
     store_audio: bool = False

@@ -77,3 +77,28 @@ def test_question_run_extraction(text, expected_tail):
 @pytest.mark.parametrize("text", ["Tell me", "Why not?", "Explain", "Okay great", "So yeah"])
 def test_too_short_to_answer(text):
     assert detect_question(text) is None
+
+
+@pytest.mark.parametrize("text", [
+    "Tell me about the Kafka migration you led",
+    "How did you use Kafka in your last project?",
+    "What was your role in the migration?",
+    "Have you worked with LangGraph?",
+    "Why did you choose Postgres for that project?",
+    "Walk me through the system you built",
+    "What did you do to reduce latency?",
+    "okay so how did you handle the rebalancing issues",
+])
+def test_questions_about_your_own_experience_are_behavioral(text):
+    got = detect_question(text)
+    assert got is not None and got.question_type == "behavioral", (text, got)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("How would you design a URL shortener?", "system_design"),
+    ("Why would you choose Postgres over MongoDB?", "database"),
+    ("What is the difference between LangChain and LangGraph?", "ai"),
+    ("How does a HashMap work internally in Java?", "java"),
+])
+def test_general_knowledge_questions_stay_in_their_topic(text, expected):
+    assert detect_question(text).question_type == expected

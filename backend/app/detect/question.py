@@ -77,6 +77,14 @@ _LLD = (
     "vending machine", "elevator", "tic tac toe", "library management", "splitwise", "atm machine",
     "chess game", "dependency injection", "dependency inversion",
 )
+# Questions about the candidate's OWN experience: answered from their résumé, so treated as behavioral.
+_EXPERIENCE = re.compile(
+    r"\b(?:you (?:led|built|used|worked|implemented|designed|developed|wrote|deployed|owned|managed|"
+    r"handled|migrated|created|shipped|delivered|chose|picked|decided|debugged|fixed|optimi[sz]ed|"
+    r"improved|reduced|launched|scaled)|did you|have you (?:worked|used|built|led|managed|deployed|"
+    r"designed|implemented|written|tried|done|had)|your (?:project|projects|experience|role|work|team|"
+    r"company|job|resume|background|contribution|responsibilit\w+))\b"
+)
 _DESIGN = (
     "design", "design a", "design an", "design the", "design for", "system design", "architecture*",
     "scalab*", "scale", "million users", "billion", "load balancer", "sharding", "high availability",
@@ -131,7 +139,7 @@ def _starts_like_question(t: str) -> bool:
 def _classify(t: str) -> QuestionType:
     if any(_has(t, k) for k in _SMALL_TALK):
         return "small_talk"
-    if any(_has(t, k) for k in _BEHAVIORAL):
+    if any(_has(t, k) for k in _BEHAVIORAL) or _EXPERIENCE.search(t):
         return "behavioral"
     # Named-domain vocabulary is specific, so each hit is worth more than a generic coding word.
     scores: dict[QuestionType, int] = {

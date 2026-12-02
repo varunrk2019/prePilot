@@ -14,3 +14,4 @@ ruff_cache/
 .mypy_cache/
 *.db
 *.sqlite3
+demo-output/

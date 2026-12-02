@@ -75,4 +75,6 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   then `node e2e/e2e.cjs` from the repo root (needs Playwright Chromium and the backend venv).
 - Real keys on a Mac: `bash scripts/setup_mac.sh`, then `cd backend && .venv/bin/python scripts/real_e2e.py`
   (validates both keys, speaks a question with `say`, checks transcript/question/answer/latency).
+- Recorded demo (real server + UI, scripted speech/answers): `cd desktop && npm run build`, then `node e2e/demo.cjs demo-output`
+  (video + screenshots; `backend/scripts/demo_server.py` holds the scripted questions and answers).
 - Latency: `python backend/scripts/benchmark_latency.py -n 10` against a running backend.

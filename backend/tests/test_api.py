@@ -137,3 +137,14 @@ def test_cors_allows_local_ui_only(make_client):
     evil = client.options("/sessions", headers={
         "Origin": "https://evil.example", "Access-Control-Request-Method": "GET"})
     assert "access-control-allow-origin" not in evil.headers
+
+
+def test_postgres_database_url_gives_a_clear_error():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    with pytest.raises(ValidationError, match="sqlite:///./preppilot.db"):
+        Settings(_env_file=None, database_url="postgres://u:p@localhost:5432/db")
+    assert Settings(_env_file=None, database_url="sqlite:///./x.db").database_url == "sqlite:///./x.db"

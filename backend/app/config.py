@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +26,16 @@ class Settings(BaseSettings):
 
     # Persistence (SQLite by default; any SQLAlchemy URL works)
     database_url: str = "sqlite:///./preppilot.db"
+
+    @field_validator("database_url")
+    @classmethod
+    def _supported_database(cls, v: str) -> str:
+        if v.startswith(("postgres://", "postgresql://")):
+            raise ValueError(
+                "DATABASE_URL points at Postgres, which this build does not set up. "
+                "Use DATABASE_URL=sqlite:///./preppilot.db in your .env file."
+            )
+        return v
 
     # Billing: first N sessions free, then per-second credits
     free_sessions: int = 10

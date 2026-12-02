@@ -30,6 +30,10 @@ PY
 }
 current() { grep "^$1=" .env | head -1 | cut -d= -f2- | cut -d' ' -f1; }
 
+if grep -q '^DATABASE_URL=postgres' .env; then
+  set_env DATABASE_URL "sqlite:///./preppilot.db"
+  echo "    repaired DATABASE_URL (an old template pointed at Postgres)"
+fi
 if [ "$(current APP_SECRET)" = "replace-with-a-long-random-string" ] || [ -z "$(current APP_SECRET)" ]; then
   set_env APP_SECRET "$(openssl rand -hex 24)"
   echo "    generated APP_SECRET (paste it into the app's Token field)"

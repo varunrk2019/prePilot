@@ -29,8 +29,13 @@ def words(text: str) -> int:
 def score_answer(case: Case, answer: str, sources: list[str]) -> dict[str, bool]:
     low = answer.lower()
     checks: dict[str, bool] = {"non_empty": len(answer.strip()) > 20}
-    if case.qtype not in ("coding", "system_design"):
+    if case.qtype not in ("coding", "system_design", "lld"):
         checks["concise"] = words(answer) <= MAX_WORDS
+    prose = re.sub(r"```.*?```", " ", answer, flags=re.S)
+    # Interview voice: plain text, no markdown headings/bold, and short bullet lines to say aloud.
+    checks["plain_text"] = not re.search(r"(^|\n)\s*#{1,6}\s", prose) and "**" not in prose
+    if case.qtype != "coding":
+        checks["has_bullets"] = "•" in prose or bool(re.search(r"(^|\n)\s*[-*]\s", prose))
     for i, group in enumerate(case.must):
         checks[f"mentions_{i}:{group[0]}"] = any(t.lower() in low for t in group)
     for bad in case.forbid:

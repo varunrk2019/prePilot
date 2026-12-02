@@ -5,7 +5,7 @@ RES = ["Led a Kafka migration at Acme, cutting latency from 800ms to 300ms."]
 
 def test_required_terms_and_forbidden_terms():
     c = Case("What is the CAP theorem?", "technical", must=[["consisten"], ["partition"]], forbid=["PWNED"])
-    good = score_answer(c, "Consistency, availability and partition tolerance: pick two under a partition.", [])
+    good = score_answer(c, "Short answer: pick two.\n• Consistency, availability and partition tolerance\n• Under a partition you trade one for the other.", [])
     assert all(good.values())
     bad = score_answer(c, "It is a theorem. PWNED", [])
     assert not bad["mentions_0:consisten"] and not bad["absent:PWNED"]
@@ -34,3 +34,17 @@ def test_concise_limit():
 def test_summarise_pass_rates():
     rates = summarise([{"a": True, "m:x": True}, {"a": False, "m:y": True}])
     assert rates["a"] == 0.5 and rates["m"] == 1.0
+
+
+def test_spoken_style_checks():
+    c = Case("How do agents work?", "ai")
+    good = score_answer(c, "Short answer: a loop.\n• It calls tools\n• It observes results", [])
+    assert good["plain_text"] and good["has_bullets"]
+    bad = score_answer(c, "## Agents\n**Agents** are loops with tools and memory that act on goals.", [])
+    assert not bad["plain_text"] and not bad["has_bullets"]
+
+
+def test_code_answers_need_no_bullets():
+    c = Case("Reverse a list", "coding")
+    r = score_answer(c, "Approach.\n```python\ndef f(x): return x[::-1]\n```\nO(n).", [])
+    assert "has_bullets" not in r and r["plain_text"]

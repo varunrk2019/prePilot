@@ -42,11 +42,24 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
 - CORS allows only localhost origins and `null` (Electron file://).
 - Fake providers (`STT_PROVIDER=fake`, `LLM_PROVIDER=fake`) give a full offline demo.
 
+## Interview voice, knowledge and résumé depth
+- Question types: behavioral, technical, coding, system_design, lld, ai, java, database, small_talk
+  (`detect/question.py`). `llm/prompts.py` has per-type guidance, the default `spoken` style (direct answer
+  first, then short '• ' lines, plain text), and routes ai/coding/system_design/lld to the strong model.
+- `knowledge/`: 47 curated reference cards (AI/LLM/agents/LangChain/LangGraph/MCP/RAG/evals, Java, databases,
+  algorithms, HLD, LLD). `knowledge/library.py` retrieves the top 2 per question (ASR spellings like
+  "lang graph", "no sequel", "n plus one" are canonicalised; a card must hit a curated title/keyword to match).
+  The model is told to paraphrase notes in its own words. Cards are conceptual on purpose: framework APIs go
+  stale, so keep version-specific detail out. Add a card = add to `cards_*.py` + a case in `tests/test_knowledge.py`.
+- Résumé depth: `POST /resume/deep-dive` predicts follow-ups per point and lists the details the résumé lacks;
+  the candidate answers in the desktop 'Résumé prep' tab, saved via `POST /documents/text` (kind `facts`) and
+  retrieved into live answers. The tool only knows the résumé plus what the candidate tells it.
+
 ## Answer correctness (what is and is not guaranteed)
 - No test can prove an LLM answer is factually right. What is enforced:
   - `detect/question.py` normalises ASR text (fillers, indirect openers), matches whole words, handles
     multi-sentence turns. Accuracy corpus in `tests/data/corpus.py` (+ ASR-style variants).
-  - `llm/grounding.py` flags numbers/names in behavioral answers that are not in the resume/JD ->
+  - `llm/grounding.py` flags numbers/names in behavioral answers and in 'your experience' questions that are not in the resume/JD ->
     `answer_warning` message -> amber banner in the overlay. Misses names at sentence start.
   - `llm/prompts.py` `fence()` stops untrusted text (resume, JD, transcript, mock Q/A) from closing its
     own data tag. Every prompt that embeds untrusted text must use it.

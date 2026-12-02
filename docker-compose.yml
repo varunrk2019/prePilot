@@ -1,0 +1,8 @@
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    ports:
+      - "127.0.0.1:8787:8787"
+    restart: unless-stopped
+# Postgres (pgvector) and Redis are added in Phase 3 with sessions and RAG.

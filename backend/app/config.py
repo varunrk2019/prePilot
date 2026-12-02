@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     # Silence (ms) before Deepgram marks an utterance finished
     endpointing_ms: int = 700
 
+    # LLM
+    llm_provider: str = "anthropic"  # anthropic | fake
+    anthropic_api_key: str = ""
+    llm_model_fast: str = "claude-haiku-5-5"
+    llm_model_strong: str = "claude-sonnet-5-5"
+    llm_max_tokens: int = 600
+
     # Privacy: audio is never stored
     store_audio: bool = False
 

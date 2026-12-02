@@ -33,3 +33,14 @@ class Latency(BaseModel):
 class ErrorMsg(BaseModel):
     type: Literal["error"] = "error"
     message: str
+
+
+class AnswerToken(BaseModel):
+    type: Literal["answer_token"] = "answer_token"
+    question_id: int
+    text: str
+
+
+class AnswerDone(BaseModel):
+    type: Literal["answer_done"] = "answer_done"
+    question_id: int

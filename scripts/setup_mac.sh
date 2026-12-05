@@ -38,8 +38,6 @@ if [ "$(current APP_SECRET)" = "replace-with-a-long-random-string" ] || [ -z "$(
   set_env APP_SECRET "$(openssl rand -hex 24)"
   echo "    generated APP_SECRET (paste it into the app's Token field)"
 fi
-set_env STT_PROVIDER deepgram
-set_env LLM_PROVIDER anthropic
 if [ -z "$(current DEEPGRAM_API_KEY)" ]; then
   k=""; read -r -s -p "    Deepgram API key (hidden, Enter to skip): " k || true; echo
   if [ -n "$k" ]; then set_env DEEPGRAM_API_KEY "$k"; fi
@@ -47,6 +45,23 @@ fi
 if [ -z "$(current ANTHROPIC_API_KEY)" ]; then
   k=""; read -r -s -p "    Anthropic API key (hidden, Enter to skip): " k || true; echo
   if [ -n "$k" ]; then set_env ANTHROPIC_API_KEY "$k"; fi
+fi
+
+if [ -z "$(current ANTHROPIC_API_KEY)" ] && [ -z "$(current GEMINI_API_KEY)" ]; then
+  echo
+  echo "    No Anthropic key. You can use Google Gemini's FREE tier instead."
+  echo "    Get a key at https://aistudio.google.com/apikey"
+  echo "    PRIVACY: on Google's free tier, your prompts (résumé text, interview transcripts)"
+  echo "    may be used by Google to improve its products. Paid keys are not."
+  k=""; read -r -s -p "    Gemini API key (hidden, Enter to skip): " k || true; echo
+  if [ -n "$k" ]; then set_env GEMINI_API_KEY "$k"; fi
+fi
+# Pick the provider from what is configured (an explicit gemini choice with a key is kept).
+if [ -n "$(current GEMINI_API_KEY)" ] && [ -z "$(current ANTHROPIC_API_KEY)" ]; then
+  set_env LLM_PROVIDER gemini
+  echo "    using Gemini (LLM_PROVIDER=gemini)"
+elif [ -n "$(current ANTHROPIC_API_KEY)" ] && [ "$(current LLM_PROVIDER)" != "gemini" ]; then
+  set_env LLM_PROVIDER anthropic
 fi
 
 echo "==> Desktop dependencies"

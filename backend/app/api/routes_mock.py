@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import get_cfg, require_auth
 from app.config import Settings
 from app.llm.prompts import MOCK_QUESTION_SYSTEM, MOCK_SCORE_SYSTEM, fence
-from app.llm.util import complete, extract_json
+from app.llm.util import complete, extract_json, failure_text
 
 router = APIRouter(prefix="/mock", dependencies=[Depends(require_auth)])
 
@@ -35,9 +35,9 @@ async def mock_question(body: QuestionIn, request: Request, cfg: Settings = Depe
         f"</job_description>\nPrevious questions:\n{prev}"
     )
     text = await complete(request.app.state.llm_getter(), system=MOCK_QUESTION_SYSTEM, user=user,
-                          model=cfg.llm_model_fast, max_tokens=200)
+                          model=cfg.fast_model, max_tokens=200)
     if not text:
-        raise HTTPException(502, "question unavailable")
+        raise HTTPException(502, failure_text(request.app.state.llm_getter()))
     return {"question": text.strip()}
 
 
@@ -53,10 +53,10 @@ async def mock_score(body: ScoreIn, request: Request, cfg: Settings = Depends(ge
     user = (f"Role: {body.role or 'n/a'}\n<question>\n{fence(body.question)}\n</question>\n"
             f"<answer>\n{fence(body.answer)}\n</answer>")
     text = await complete(request.app.state.llm_getter(), system=MOCK_SCORE_SYSTEM, user=user,
-                          model=cfg.llm_model_fast, max_tokens=400)
+                          model=cfg.fast_model, max_tokens=400)
     obj = extract_json(text)
     if obj is None:
-        raise HTTPException(502, "scoring unavailable")
+        raise HTTPException(502, failure_text(request.app.state.llm_getter()) if not text else "scoring unavailable")
     tips = obj.get("tips")
     return {
         "structure": _clamp(obj.get("structure")),

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.config import ConfigError
+from app.llm.errors import reason_for_status
 
 log = logging.getLogger("preppilot.llm")
 API_URL = "https://api.anthropic.com/v1/messages"
@@ -31,7 +32,8 @@ def parse_sse_text_delta(data: str) -> str | None:
 
 
 class AnthropicLlm:
-    def __init__(self, api_key: str, timeout_s: float = 30.0) -> None:
+    def __init__(self, api_key: str, timeout_s: float = 30.0,
+                 transport: httpx.AsyncBaseTransport | None = None) -> None:
         if not api_key:
             raise ConfigError(
                 "The AI model is not configured: add ANTHROPIC_API_KEY to your .env file "
@@ -43,6 +45,8 @@ class AnthropicLlm:
             "content-type": "application/json",
         }
         self._timeout = timeout_s
+        self._transport = transport
+        self.last_error: str | None = None
 
     async def stream(  # type: ignore[override]
         self,
@@ -54,6 +58,7 @@ class AnthropicLlm:
         image_b64: str | None = None,
         image_media_type: str = "image/png",
     ) -> AsyncIterator[str]:
+        self.last_error = None
         content: str | list[dict] = user
         if image_b64:
             content = [
@@ -69,10 +74,11 @@ class AnthropicLlm:
             "messages": [{"role": "user", "content": content}],
         }
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
                 async with client.stream("POST", API_URL, headers=self._headers, json=body) as resp:
                     if resp.status_code != 200:
                         log.error("llm http status %s", resp.status_code)
+                        self.last_error = reason_for_status(resp.status_code)
                         return
                     async for line in resp.aiter_lines():
                         if not line.startswith("data:"):
@@ -82,4 +88,5 @@ class AnthropicLlm:
                             yield text
         except Exception as exc:  # noqa: BLE001 - never leak provider errors/secrets
             log.error("llm stream failed: %s", type(exc).__name__)
+            self.last_error = "network"
             return

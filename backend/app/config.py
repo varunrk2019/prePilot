@@ -22,14 +22,28 @@ class Settings(BaseSettings):
     endpointing_ms: int = 700
 
     # LLM
-    llm_provider: str = "anthropic"  # anthropic | fake
+    llm_provider: str = "anthropic"  # anthropic | gemini | fake
     anthropic_api_key: str = ""
     llm_model_fast: str = "claude-haiku-5-5"
     llm_model_strong: str = "claude-sonnet-5-5"
     llm_max_tokens: int = 600
 
+    # Google Gemini (free tier available; free-tier prompts may be used by Google to improve products)
+    gemini_api_key: str = ""
+    gemini_model_fast: str = "gemini-3.5-flash-lite"
+    gemini_model_strong: str = "gemini-3.8-flash"
+    gemini_thinking_level: str = ""  # optional (e.g. "low"); empty = provider default
+
     # Persistence (SQLite by default; any SQLAlchemy URL works)
     database_url: str = "sqlite:///./preppilot.db"
+
+    @property
+    def fast_model(self) -> str:
+        return self.gemini_model_fast if self.llm_provider == "gemini" else self.llm_model_fast
+
+    @property
+    def strong_model(self) -> str:
+        return self.gemini_model_strong if self.llm_provider == "gemini" else self.llm_model_strong
 
     @field_validator("database_url")
     @classmethod

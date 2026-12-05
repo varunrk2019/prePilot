@@ -98,7 +98,7 @@ async def run_case(llm, cfg: Settings, case: Case) -> tuple[str, dict[str, bool]
     ctx.add_turn("interviewer", case.question)
     system = build_system_prompt(ctx, case.qtype)  # type: ignore[arg-type]
     user = build_user_prompt(ctx, case.question)
-    model = pick_model(case.qtype, cfg.llm_model_fast, cfg.llm_model_strong)  # type: ignore[arg-type]
+    model = pick_model(case.qtype, cfg.fast_model, cfg.strong_model)  # type: ignore[arg-type]
     answer = await complete(llm, system=system, user=user, model=model, max_tokens=cfg.llm_max_tokens)
     return answer, score_answer(case, answer, [RESUME, case.jd])
 
@@ -108,7 +108,7 @@ async def judge(llm, cfg: Settings, case: Case, answer: str) -> tuple[int, str]:
     system = ('You are a strict senior engineer reviewing an interview answer for FACTUAL errors. '
               'Reply ONLY with JSON: {"score": 1-5, "errors": ["..."]}. 5 = no factual errors.')
     out = await complete(llm, system=system, user=f"Question: {case.question}\nAnswer:\n{answer}",
-                         model=cfg.llm_model_strong, max_tokens=300)
+                         model=cfg.strong_model, max_tokens=300)
     obj = extract_json(out) or {}
     return int(obj.get("score", 0) or 0), "; ".join(map(str, obj.get("errors", [])))[:200]
 
@@ -125,7 +125,7 @@ async def main() -> int:
     if a.provider == "fake":
         cfg = cfg.model_copy(update={"llm_provider": "fake"})
     llm = FakeLlm() if cfg.llm_provider == "fake" else make_llm(cfg)
-    print(f"provider={cfg.llm_provider} models={cfg.llm_model_fast}/{cfg.llm_model_strong} "
+    print(f"provider={cfg.llm_provider} models={cfg.fast_model}/{cfg.strong_model} "
           f"cases={len(CASES)} repeats={a.repeats}\n")
 
     all_results: list[dict[str, bool]] = []

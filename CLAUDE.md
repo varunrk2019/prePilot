@@ -40,6 +40,12 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
 - `billing/service.py`: first FREE_SESSIONS free, then per-second credits. `/billing/grant` only with
   DEV_CREDIT_GRANTS=true. There is no payment provider yet.
 - CORS allows only localhost origins and `null` (Electron file://).
+- LLM providers: `anthropic`, `gemini` (free tier; `llm/gemini_client.py`), `fake`. Model names come from
+  `Settings.fast_model` / `strong_model` (provider-aware); never read `llm_model_*` directly. Provider
+  clients never raise: they set `last_error` (auth/rate_limit/not_found/...) and the stream/REST layers show
+  `llm/errors.py` text to the user. Gemini free tier lets Google use prompts to improve products: keep the
+  privacy warning in `.env.example` and `setup_mac.sh`. Gemini model IDs were read from Google's pricing page
+  (Dec 2026) and have NOT been called with a real key.
 - Fake providers (`STT_PROVIDER=fake`, `LLM_PROVIDER=fake`) give a full offline demo.
 
 ## Interview voice, knowledge and résumé depth

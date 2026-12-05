@@ -28,6 +28,9 @@ cd desktop && npm install && npm run dev
 On macOS, grant Screen Recording (system audio) and Microphone permission to your terminal/Electron
 when asked, then restart. Set `STT_PROVIDER=fake` / `LLM_PROVIDER=fake` in `.env` to try without keys.
 
+Free LLM option: set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` (aistudio.google.com/apikey). On the free
+tier Google may use your prompts, including résumé text and transcripts, to improve its products.
+
 Copy `.env.example` to `.env` and set `DEEPGRAM_API_KEY` (set `STT_PROVIDER=fake` to run offline).
 
 Consent: tell all participants if a call is transcribed. Many employers prohibit AI help in

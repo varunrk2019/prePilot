@@ -35,6 +35,7 @@ from app.llm.prompts import (
     build_user_prompt,
     pick_model,
 )
+from app.llm.util import failure_text
 from app.protocol import (
     AnswerDone,
     AnswerToken,
@@ -131,7 +132,7 @@ class Session:
         self.ctx.notes = self.knowledge_notes(question, qtype)
         system = build_system_prompt(self.ctx, qtype)
         user = build_user_prompt(self.ctx, question)
-        model = pick_model(qtype, self.cfg.llm_model_fast, self.cfg.llm_model_strong)
+        model = pick_model(qtype, self.cfg.fast_model, self.cfg.strong_model)
         first = True
         collected: list[str] = []
         try:
@@ -146,6 +147,9 @@ class Session:
                         await self.send(Latency(stage="question_to_first_token", ms=ms))
                 collected.append(tok)
                 await self.send(AnswerToken(question_id=qid, text=tok))
+            if not collected:
+                # Nothing came back: tell the user why instead of showing a blank answer.
+                await self.send(ErrorMsg(message=failure_text(self.llm)))
             await self.send(AnswerDone(question_id=qid))
             full = "".join(collected)
             if full and (qtype == "behavioral" or _ABOUT_YOU.search(question)):

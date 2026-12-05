@@ -4,6 +4,7 @@ import json
 import re
 
 from app.llm.base import LlmClient
+from app.llm.errors import friendly
 
 
 async def complete(llm: LlmClient, *, system: str, user: str, model: str, max_tokens: int = 800,
@@ -26,3 +27,8 @@ def extract_json(text: str) -> dict | None:
     except json.JSONDecodeError:
         return None
     return obj if isinstance(obj, dict) else None
+
+
+def failure_text(llm: LlmClient) -> str:
+    """Why the last call produced nothing, in plain words (provider clients record a short reason)."""
+    return friendly(getattr(llm, "last_error", None))

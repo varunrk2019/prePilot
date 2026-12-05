@@ -52,10 +52,29 @@ def check_keys(cfg: Settings) -> None:
     if cfg.llm_provider == "fake":
         print("SKIP  Anthropic key check (LLM_PROVIDER=fake)")
         return
+    if cfg.llm_provider == "gemini":
+        if not cfg.gemini_api_key:
+            check("Gemini key present", False, "set GEMINI_API_KEY in .env (free: aistudio.google.com/apikey)")
+            return
+        for label, model in (("fast", cfg.fast_model), ("strong", cfg.strong_model)):
+            try:
+                r = httpx.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": cfg.gemini_api_key}, timeout=45,
+                    json={"contents": [{"role": "user", "parts": [{"text": "Reply with the word ok."}]}],
+                          "generationConfig": {"maxOutputTokens": 8}},
+                )
+                hint = {401: "key rejected", 403: "key rejected", 404: "model id not found: fix GEMINI_MODEL_* in .env",
+                        429: "rate limited (free tier)"}.get(r.status_code, "")
+                check(f"Gemini {label} model ({model}) works", r.status_code == 200,
+                      f"HTTP {r.status_code} {hint}".strip())
+            except httpx.HTTPError as exc:
+                check(f"Gemini {label} model reachable", False, type(exc).__name__)
+        return
     if not cfg.anthropic_api_key:
         check("Anthropic key present", False, "set ANTHROPIC_API_KEY in .env")
         return
-    for label, model in (("fast", cfg.llm_model_fast), ("strong", cfg.llm_model_strong)):
+    for label, model in (("fast", cfg.fast_model), ("strong", cfg.strong_model)):
         try:
             r = httpx.post(
                 "https://api.anthropic.com/v1/messages", timeout=30,

@@ -11,7 +11,7 @@ from app.api.deps import get_cfg, get_db, require_auth
 from app.config import Settings
 from app.db.models import Document, SessionRow
 from app.llm.prompts import RESUME_DIVE_SYSTEM, fence
-from app.llm.util import complete, extract_json
+from app.llm.util import complete, extract_json, failure_text
 from app.rag.service import store_document
 
 router = APIRouter(dependencies=[Depends(require_auth)])
@@ -46,12 +46,12 @@ async def deep_dive(
     text = await complete(
         request.app.state.llm_getter(), system=RESUME_DIVE_SYSTEM,
         user=f"Return at most {body.max_points} points.\n<resume>\n{fence(resume)}\n</resume>",
-        model=cfg.llm_model_strong, max_tokens=2500,
+        model=cfg.strong_model, max_tokens=2500,
     )
     obj = extract_json(text)
     raw = obj.get("points") if obj else None
     if not isinstance(raw, list) or not raw:
-        raise HTTPException(502, "résumé analysis unavailable")
+        raise HTTPException(502, "résumé analysis unavailable" if text else failure_text(request.app.state.llm_getter()))
     points = []
     for p in raw[: body.max_points]:
         if not isinstance(p, dict) or not str(p.get("point", "")).strip():

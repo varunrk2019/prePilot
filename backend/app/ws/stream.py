@@ -52,6 +52,8 @@ from app.stt.base import SttProvider
 
 log = logging.getLogger("preppilot.stream")
 
+# Failures where trying the fast model can help (a bad key would fail the same way, so not "auth").
+_RETRYABLE = {"network", "timeout", "server", "rate_limit", "not_found", "empty"}
 _VALID_STYLES = {"spoken", "concise", "star", "natural", "detailed"}
 # Questions aimed at the candidate's own experience: answers to these are checked against the résumé.
 _ABOUT_YOU = re.compile(
@@ -133,20 +135,28 @@ class Session:
         system = build_system_prompt(self.ctx, qtype)
         user = build_user_prompt(self.ctx, question)
         model = pick_model(qtype, self.cfg.fast_model, self.cfg.strong_model)
+        # A slow or failing strong model must not leave the user with nothing: retry once with the
+        # fast model (not for auth errors, which the fast model would hit too).
+        attempts = [model] if model == self.cfg.fast_model else [model, self.cfg.fast_model]
         first = True
         collected: list[str] = []
         try:
-            async for tok in self.llm.stream(
-                system=system, user=user, model=model, max_tokens=self.cfg.llm_max_tokens
-            ):
-                if first:
-                    first = False
-                    tracer.mark("first_token")
-                    ms = tracer.between("question", "first_token")
-                    if ms is not None:
-                        await self.send(Latency(stage="question_to_first_token", ms=ms))
-                collected.append(tok)
-                await self.send(AnswerToken(question_id=qid, text=tok))
+            for attempt in attempts:
+                async for tok in self.llm.stream(
+                    system=system, user=user, model=attempt, max_tokens=self.cfg.llm_max_tokens
+                ):
+                    if first:
+                        first = False
+                        tracer.mark("first_token")
+                        ms = tracer.between("question", "first_token")
+                        if ms is not None:
+                            await self.send(Latency(stage="question_to_first_token", ms=ms))
+                    collected.append(tok)
+                    await self.send(AnswerToken(question_id=qid, text=tok))
+                if collected or getattr(self.llm, "last_error", None) not in _RETRYABLE:
+                    break
+                log.error("model %s gave no answer (%s); trying the fast model", attempt,
+                          getattr(self.llm, "last_error", None))
             if not collected:
                 # Nothing came back: tell the user why instead of showing a blank answer.
                 await self.send(ErrorMsg(message=failure_text(self.llm)))

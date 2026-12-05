@@ -7,6 +7,7 @@ REASONS = {
     "not_found": "The AI model name was not found. Check the model settings in your .env file.",
     "blocked": "The AI provider declined to answer this request.",
     "server": "The AI provider had an error. Try again in a moment.",
+    "timeout": "The AI model took too long to start answering. Try again, or pick a faster model in your .env file.",
     "network": "Cannot reach the AI provider. Check your internet connection.",
     "empty": "The AI provider returned no answer. Try again.",
 }

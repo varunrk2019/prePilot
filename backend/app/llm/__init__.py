@@ -11,5 +11,6 @@ def make_llm(settings: Settings) -> LlmClient:
     if settings.llm_provider == "fake":
         return FakeLlm()
     if settings.llm_provider == "gemini":
-        return GeminiLlm(api_key=settings.gemini_api_key, thinking_level=settings.gemini_thinking_level)
-    return AnthropicLlm(api_key=settings.anthropic_api_key)
+        return GeminiLlm(api_key=settings.gemini_api_key, thinking_level=settings.gemini_thinking_level,
+                         timeout_s=settings.llm_timeout_s)
+    return AnthropicLlm(api_key=settings.anthropic_api_key, timeout_s=settings.llm_timeout_s)

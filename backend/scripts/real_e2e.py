@@ -24,7 +24,10 @@ from pathlib import Path
 import httpx
 import websockets
 
-from app.config import Settings
+from app.config import ConfigError, Settings
+from app.llm import make_llm
+from app.llm.errors import friendly
+from app.stt.deepgram import DeepgramStt
 
 PHRASE = "Tell me about a time you handled a conflict in your team."
 results: list[tuple[str, bool, str]] = []
@@ -36,58 +39,69 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
+def _snippet(body: bytes | str | None) -> str:
+    """The provider's own error text (never contains our key), trimmed."""
+    if not body:
+        return ""
+    text = body.decode("utf-8", "replace") if isinstance(body, bytes) else body
+    try:
+        obj = json.loads(text)
+        text = str(obj.get("err_msg") or obj.get("error", {}).get("message") or obj.get("message") or text)
+    except (ValueError, AttributeError):
+        pass
+    return " ".join(text.split())[:160]
+
+
+async def deepgram_handshake(cfg: Settings) -> tuple[bool, str]:
+    """Open the same live connection the app opens, then close it."""
+    stt = DeepgramStt(api_key=cfg.deepgram_api_key, model=cfg.deepgram_model, language=cfg.stt_language,
+                      sample_rate=cfg.sample_rate, endpointing_ms=cfg.endpointing_ms)
+    try:
+        await asyncio.wait_for(stt.start(), timeout=20)
+        await stt.close()
+        return True, "live connection opened"
+    except websockets.exceptions.InvalidStatus as exc:
+        code = exc.response.status_code
+        hint = {401: "key rejected", 403: "key lacks permission"}.get(code, "")
+        return False, f"HTTP {code} {hint} {_snippet(exc.response.body)}".strip()
+    except Exception as exc:  # noqa: BLE001
+        return False, type(exc).__name__
+
+
+async def llm_probe(llm, model: str) -> tuple[bool, str]:
+    """One tiny streamed request through the app's own client: time to first word."""
+    t0 = time.perf_counter()
+    first = None
+    text = ""
+    async for tok in llm.stream(system="Reply briefly.", user="Reply with the word ok.", model=model,
+                                max_tokens=64):
+        if first is None:
+            first = time.perf_counter() - t0
+        text += tok
+    if text.strip():
+        return True, f"first word in {first:.1f}s"
+    return False, friendly(getattr(llm, "last_error", None))
+
+
 def check_keys(cfg: Settings) -> None:
     if cfg.stt_provider == "fake":
         print("SKIP  Deepgram key check (STT_PROVIDER=fake)")
+    elif not cfg.deepgram_api_key:
+        check("Deepgram key present", False, "set DEEPGRAM_API_KEY in .env")
     else:
-        if not cfg.deepgram_api_key:
-            check("Deepgram key present", False, "set DEEPGRAM_API_KEY in .env")
-        else:
-            try:
-                r = httpx.get("https://api.deepgram.com/v1/projects", timeout=15,
-                              headers={"Authorization": f"Token {cfg.deepgram_api_key}"})
-                check("Deepgram key accepted", r.status_code == 200, f"HTTP {r.status_code}")
-            except httpx.HTTPError as exc:
-                check("Deepgram reachable", False, type(exc).__name__)
+        ok, detail = asyncio.run(deepgram_handshake(cfg))
+        check("Deepgram live connection accepted the key", ok, detail)
     if cfg.llm_provider == "fake":
-        print("SKIP  Anthropic key check (LLM_PROVIDER=fake)")
+        print("SKIP  AI key check (LLM_PROVIDER=fake)")
         return
-    if cfg.llm_provider == "gemini":
-        if not cfg.gemini_api_key:
-            check("Gemini key present", False, "set GEMINI_API_KEY in .env (free: aistudio.google.com/apikey)")
-            return
-        for label, model in (("fast", cfg.fast_model), ("strong", cfg.strong_model)):
-            try:
-                r = httpx.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers={"x-goog-api-key": cfg.gemini_api_key}, timeout=45,
-                    json={"contents": [{"role": "user", "parts": [{"text": "Reply with the word ok."}]}],
-                          "generationConfig": {"maxOutputTokens": 8}},
-                )
-                hint = {401: "key rejected", 403: "key rejected", 404: "model id not found: fix GEMINI_MODEL_* in .env",
-                        429: "rate limited (free tier)"}.get(r.status_code, "")
-                check(f"Gemini {label} model ({model}) works", r.status_code == 200,
-                      f"HTTP {r.status_code} {hint}".strip())
-            except httpx.HTTPError as exc:
-                check(f"Gemini {label} model reachable", False, type(exc).__name__)
-        return
-    if not cfg.anthropic_api_key:
-        check("Anthropic key present", False, "set ANTHROPIC_API_KEY in .env")
+    try:
+        llm = make_llm(cfg)
+    except ConfigError as exc:
+        check("AI provider configured", False, str(exc))
         return
     for label, model in (("fast", cfg.fast_model), ("strong", cfg.strong_model)):
-        try:
-            r = httpx.post(
-                "https://api.anthropic.com/v1/messages", timeout=30,
-                headers={"x-api-key": cfg.anthropic_api_key, "anthropic-version": "2023-06-01"},
-                json={"model": model, "max_tokens": 8,
-                      "messages": [{"role": "user", "content": "Reply with the word ok."}]},
-            )
-            hint = {401: "key rejected", 404: "model id not found: fix LLM_MODEL_* in .env",
-                    429: "rate limited or no credit"}.get(r.status_code, "")
-            check(f"Anthropic {label} model ({model}) works", r.status_code == 200,
-                  f"HTTP {r.status_code} {hint}".strip())
-        except httpx.HTTPError as exc:
-            check(f"Anthropic {label} model reachable", False, type(exc).__name__)
+        ok, detail = asyncio.run(llm_probe(llm, model))
+        check(f"{cfg.llm_provider} {label} model ({model}) answers", ok, detail)
 
 
 def make_wav(path: Path) -> bool:

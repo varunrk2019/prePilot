@@ -200,3 +200,14 @@ def test_gemini_models_are_used_for_routing_when_selected(make_client, question,
         while json.loads(ws.receive_text())["type"] != "answer_done":
             pass
     assert client.fake_llm.last["model"] == model
+
+
+def test_a_silent_model_is_reported_as_a_timeout_not_a_network_error():
+    def handler(_req):
+        raise httpx.ReadTimeout("no bytes")
+
+    llm = llm_with(handler)
+    assert collect(llm) == [] and llm.last_error == "timeout"
+    assert "too long" in friendly("timeout")
+    a = AnthropicLlm(api_key="k", transport=httpx.MockTransport(handler))
+    assert collect(a) == [] and a.last_error == "timeout"

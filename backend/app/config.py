@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     llm_model_fast: str = "claude-haiku-5-5"
     llm_model_strong: str = "claude-sonnet-5-5"
     llm_max_tokens: int = 600
+    # Give up on a silent model after this many seconds (then the fast model is tried).
+    llm_timeout_s: float = 12.0
 
     # Google Gemini (free tier available; free-tier prompts may be used by Google to improve products)
     gemini_api_key: str = ""

@@ -86,6 +86,10 @@ class AnthropicLlm:
                         text = parse_sse_text_delta(line[5:].strip())
                         if text:
                             yield text
+        except httpx.TimeoutException:
+            log.error("llm stream timed out")
+            self.last_error = "timeout"
+            return
         except Exception as exc:  # noqa: BLE001 - never leak provider errors/secrets
             log.error("llm stream failed: %s", type(exc).__name__)
             self.last_error = "network"

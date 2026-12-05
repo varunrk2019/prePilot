@@ -8,6 +8,9 @@ REASONS = {
     "blocked": "The AI provider declined to answer this request.",
     "server": "The AI provider had an error. Try again in a moment.",
     "timeout": "The AI model took too long to start answering. Try again, or pick a faster model in your .env file.",
+    "cli_login": "Claude Code is not logged in. Open Terminal, run `claude` once and log in, then try again.",
+    "cli_limit": "Your Claude subscription usage limit was reached. Wait for it to reset, or switch provider in .env.",
+    "unsupported": "This provider can't do that (the Claude Code option is text-only; screenshots need the API providers).",
     "network": "Cannot reach the AI provider. Check your internet connection.",
     "empty": "The AI provider returned no answer. Try again.",
 }

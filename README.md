@@ -28,6 +28,9 @@ cd desktop && npm install && npm run dev
 On macOS, grant Screen Recording (system audio) and Microphone permission to your terminal/Electron
 when asked, then restart. Set `STT_PROVIDER=fake` / `LLM_PROVIDER=fake` in `.env` to try without keys.
 
+Claude subscription option: `LLM_PROVIDER=claude_cli` (needs Claude Code installed and logged in; no API key).
+Compare models: `cd backend && .venv/bin/python scripts/compare_models.py`.
+
 Free LLM option: set `LLM_PROVIDER=gemini` and `GEMINI_API_KEY` (aistudio.google.com/apikey). On the free
 tier Google may use your prompts, including résumé text and transcripts, to improve its products.
 

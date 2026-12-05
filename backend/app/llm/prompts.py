@@ -76,7 +76,8 @@ TYPE_RULES: dict[QuestionType, str] = {
 }
 
 
-_FENCE_TAGS = re.compile(r"<\s*/?\s*(resume|job_description|transcript)\s*>", re.IGNORECASE)
+_FENCE_TAGS = re.compile(
+    r"<\s*/?\s*(resume|job_description|transcript|question|answer)\s*>", re.IGNORECASE)
 
 
 def fence(text: str) -> str:

@@ -40,7 +40,9 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
 - `billing/service.py`: first FREE_SESSIONS free, then per-second credits. `/billing/grant` only with
   DEV_CREDIT_GRANTS=true. There is no payment provider yet.
 - CORS allows only localhost origins and `null` (Electron file://).
-- LLM providers: `anthropic`, `gemini` (free tier; `llm/gemini_client.py`), `fake`. Model names come from
+- LLM providers: `anthropic`, `gemini` (free tier; `llm/gemini_client.py`), `claude_cli` (Claude subscription via
+  `claude -p`; `llm/claude_cli_client.py`: never use `--bare`, it ignores the subscription login; prompt via stdin and
+  system prompt via a 0600 temp file, never argv; API key env stripped; text only), `fake`. Model names come from
   `Settings.fast_model` / `strong_model` (provider-aware); never read `llm_model_*` directly. Provider
   clients never raise: they set `last_error` (auth/rate_limit/not_found/...) and the stream/REST layers show
   `llm/errors.py` text to the user. Gemini free tier lets Google use prompts to improve products: keep the
@@ -83,4 +85,7 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   (validates both keys, speaks a question with `say`, checks transcript/question/answer/latency).
 - Recorded demo (real server + UI, scripted speech/answers): `cd desktop && npm run build`, then `node e2e/demo.cjs demo-output`
   (video + screenshots; `backend/scripts/demo_server.py` holds the scripted questions and answers).
+- Model comparison (needs keys/CLI): `cd backend && .venv/bin/python scripts/compare_models.py --judge claude_cli:sonnet`
+  writes compare-output/report.md (ranking, recommendation, every answer side by side). claude_cli models spend
+  subscription allowance. `scripts/probe_gemini.py` times Gemini models.
 - Latency: `python backend/scripts/benchmark_latency.py -n 10` against a running backend.

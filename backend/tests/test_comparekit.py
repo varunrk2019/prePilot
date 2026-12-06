@@ -118,7 +118,7 @@ def test_rate_limits_are_retried_with_backoff_then_succeed():
 
     c = cand("flaky", "flaky")
     ans, ttft, total, err, attempts = asyncio.run(generate(c, CASES6[0], 600, sleep=record_sleep))
-    assert ans and err is None and attempts == 3 and waits == [5.0, 15.0] and ttft is not None
+    assert ans and err is None and attempts == 3 and waits == [20.0, 45.0] and ttft is not None  # rate limits wait longer
 
 
 def test_auth_failures_are_not_retried():
@@ -227,3 +227,42 @@ def test_build_candidate_validates_specs(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda _p: None)
     with pytest.raises(ConfigError, match="claude"):
         build_candidate(cfg, "claude_cli:haiku")
+
+
+def test_candidates_sharing_a_provider_never_overlap_but_providers_run_in_parallel():
+    active = {"gemini": 0, "claude_cli": 0, "both": 0}
+    peak = {"gemini": 0, "claude_cli": 0, "both": 0}
+
+    class Tracked(Scripted):
+        def __init__(self, provider):
+            super().__init__("good")
+            self.provider = provider
+
+        async def stream(self, **kw):  # type: ignore[override]
+            active[self.provider] += 1
+            active["both"] += 1
+            peak[self.provider] = max(peak[self.provider], active[self.provider])
+            peak["both"] = max(peak["both"], active["both"])
+            await asyncio.sleep(0.01)
+            async for tok in super().stream(**kw):
+                yield tok
+            active[self.provider] -= 1
+            active["both"] -= 1
+
+    cands = [Candidate("gemini:a", Tracked("gemini"), "a"), Candidate("gemini:b", Tracked("gemini"), "b"),
+             Candidate("claude_cli:c", Tracked("claude_cli"), "c")]
+    samples = run(cands)
+    assert peak["gemini"] == 1            # the two Gemini models share one rate limit: strictly one at a time
+    assert peak["both"] == 2              # ...while Gemini and Claude run side by side
+    assert len(samples) == 3 * 6
+
+
+def test_per_provider_pacing_is_applied():
+    waits = []
+
+    async def rec(s):
+        waits.append(s)
+
+    asyncio.run(run_comparison([cand("gemini:x", "good"), cand("claude_cli:y", "good")], CASES6[:2],
+                               sleep=rec, pace_s={"default": 0.5, "gemini": 7.0}))
+    assert waits.count(7.0) == 2 and waits.count(0.5) == 2

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import shutil
 import sys
 from pathlib import Path
@@ -53,11 +54,14 @@ def main() -> int:
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--include-opus", action="store_true")
     ap.add_argument("--live-budget", type=float, default=4.0, help="max p90 first-word seconds for 'live' pick")
-    ap.add_argument("--pace", type=float, default=1.5, help="seconds between requests (free-tier friendly)")
+    ap.add_argument("--pace", type=float, default=0.5, help="seconds between requests (most providers)")
+    ap.add_argument("--gemini-pace", type=float, default=7.0,
+                    help="seconds between Gemini requests (the free tier allows only a few per minute)")
     ap.add_argument("--out", default="compare-output")
     ap.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     a = ap.parse_args()
 
+    logging.getLogger("preppilot.llm").setLevel(logging.CRITICAL)  # failures are summarised in the report
     cfg = Settings()
     specs = [s.strip() for s in a.models.split(",")] if a.models else default_specs(
         cfg, cli_available=bool(shutil.which(cfg.claude_cli_path)), include_opus=a.include_opus)
@@ -72,6 +76,10 @@ def main() -> int:
     print(f"Models ({len(specs)}): {', '.join(specs)}")
     print(f"Reviewer: {judge_spec or 'none (rule checks only)'}")
     print(f"Questions: {len(cases)} x {a.repeats} run(s) -> about {n_gen} answer requests + {n_judge} review requests")
+    gem = sum(1 for s in specs if s.startswith("gemini")) * len(cases) * a.repeats
+    if gem:
+        print(f"NOTE: Gemini requests are spaced {a.gemini_pace:.0f}s apart to respect the free tier: about "
+              f"{gem * a.gemini_pace / 60:.0f} minutes for the Gemini models alone.")
     cli_calls = sum(1 for s in specs if s.startswith("claude_cli")) * len(cases) * a.repeats
     if judge_spec and judge_spec.startswith("claude_cli"):
         cli_calls += n_judge
@@ -99,7 +107,7 @@ def main() -> int:
             print(f"  {done['n']}/{n_gen} answers ({msg})", flush=True)
 
     samples = asyncio.run(run_comparison(candidates, cases, repeats=a.repeats, judge=judge,
-                                         pace_s=a.pace, on_progress=progress))
+                                         pace_s={"default": a.pace, "gemini": a.gemini_pace}, on_progress=progress))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.md").write_text(render_markdown(samples, cases, a.live_budget), encoding="utf-8")

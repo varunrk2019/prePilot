@@ -23,6 +23,7 @@ from app.llm.util import complete, extract_json
 
 RETRYABLE = {"rate_limit", "timeout", "server", "network"}
 BACKOFF_S = (5.0, 15.0, 45.0)
+RATE_LIMIT_BACKOFF_S = (20.0, 45.0, 90.0)  # free tiers refill slowly: wait longer than for other errors
 
 JUDGE_SYSTEM = (
     "You are a strict senior engineer reviewing ONE interview answer the candidate would say out loud. "
@@ -110,7 +111,8 @@ async def generate(c: Candidate, case: Case, max_tokens: int, *, retries: int = 
         err = getattr(c.llm, "last_error", None) or "empty"
         if err not in RETRYABLE or attempt == retries:
             break
-        await sleep(BACKOFF_S[min(attempt, len(BACKOFF_S) - 1)])
+        waits = RATE_LIMIT_BACKOFF_S if err == "rate_limit" else BACKOFF_S
+        await sleep(waits[min(attempt, len(waits) - 1)])
     return "", None, time.perf_counter() - t_all, err, attempts
 
 
@@ -146,21 +148,41 @@ async def judge_sample(judge: Candidate, s: Sample, max_tokens: int = 300) -> di
     return None
 
 
+def _provider(name: str) -> str:
+    return name.split(":", 1)[0]
+
+
 async def run_comparison(
     candidates: list[Candidate], cases: list[Case], *, repeats: int = 1, max_tokens: int = 600,
-    judge: Candidate | None = None, sleep: Sleeper = asyncio.sleep, pace_s: float = 0.0,
+    judge: Candidate | None = None, sleep: Sleeper = asyncio.sleep, pace_s: float | dict[str, float] = 0.0,
     on_progress: Callable[[str], None] | None = None,
 ) -> list[Sample]:
-    """Generate every answer (candidates in parallel, each one's requests in order), then review them."""
-    results = await asyncio.gather(*(_run_candidate(c, cases, repeats, max_tokens, sleep, pace_s, on_progress)
-                                     for c in candidates))
+    """Generate every answer, then review them.
+
+    Providers run in parallel, but candidates that share a provider (and so a rate limit) run one
+    after another, paced by `pace_s` (a number, or a per-provider dict such as {"gemini": 6.0}).
+    """
+    def pace_for(provider: str) -> float:
+        return pace_s.get(provider, pace_s.get("default", 0.0)) if isinstance(pace_s, dict) else pace_s
+
+    groups: dict[str, list[Candidate]] = {}
+    for c in candidates:
+        groups.setdefault(_provider(c.name), []).append(c)
+
+    async def run_group(provider: str, members: list[Candidate]) -> list[Sample]:
+        out: list[Sample] = []
+        for c in members:
+            out += await _run_candidate(c, cases, repeats, max_tokens, sleep, pace_for(provider), on_progress)
+        return out
+
+    results = await asyncio.gather(*(run_group(p, m) for p, m in groups.items()))
     samples = [s for part in results for s in part]
     if judge is not None:
         for s in samples:
             if s.ok:
                 s.judge = await judge_sample(judge, s)
-                if pace_s:
-                    await sleep(pace_s)
+                if pace_for(_provider(judge.name)):
+                    await sleep(pace_for(_provider(judge.name)))
     return samples
 
 

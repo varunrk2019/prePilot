@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import mimetypes
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api import (
     routes_billing,
@@ -15,6 +18,7 @@ from app.api import (
     routes_mock,
     routes_resume,
     routes_sessions,
+    routes_study,
     routes_vision,
 )
 from app.config import ConfigError, Settings, get_settings
@@ -23,6 +27,15 @@ from app.llm import make_llm
 from app.protocol import ErrorMsg, Speaker
 from app.stt import make_stt
 from app.ws.stream import handle_stream
+
+STATIC_M = Path(__file__).parent / "static" / "m"
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+# The phone app is served by this same server: it may only talk to itself (and its own WebSocket).
+MOBILE_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "connect-src 'self' ws: wss:; media-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; "
+    "frame-ancestors 'none'"
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -54,6 +67,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.llm_getter = llm_getter
 
+    @app.middleware("http")
+    async def mobile_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        response = await call_next(request)
+        if request.url.path.startswith("/m"):
+            response.headers["Content-Security-Policy"] = MOBILE_CSP
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            if request.url.path.endswith("sw.js"):
+                response.headers["Cache-Control"] = "no-cache"
+        return response
+
     @app.exception_handler(ConfigError)
     async def config_error(_request: Request, exc: ConfigError) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": str(exc)})
@@ -63,8 +87,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "stt": cfg.stt_provider, "llm": cfg.llm_provider}
 
     for r in (routes_sessions.router, routes_documents.router, routes_mock.router,
-              routes_vision.router, routes_billing.router, routes_resume.router):
+              routes_vision.router, routes_billing.router, routes_resume.router, routes_study.router):
         app.include_router(r)
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        return RedirectResponse("/m/")
+
+    if STATIC_M.is_dir():
+        app.mount("/m", StaticFiles(directory=STATIC_M, html=True), name="mobile")
 
     @app.websocket("/ws/stream")
     async def stream(

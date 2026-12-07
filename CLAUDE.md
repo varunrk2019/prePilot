@@ -63,6 +63,17 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   the candidate answers in the desktop 'Résumé prep' tab, saved via `POST /documents/text` (kind `facts`) and
   retrieved into live answers. The tool only knows the résumé plus what the candidate tells it.
 
+## Phone app (backend/app/static/m, served at /m/)
+- Dependency-free PWA (vanilla ES modules, no build step) for Android Chrome: Study cards, voice Practice, Résumé
+  prep, History, Settings. Served by the backend itself (same origin, strict CSP in `main.py`), installable
+  (manifest + `sw.js`; bump `CACHE` in sw.js when files change). Setup: `docs/PHONE.md`, `scripts/phone_help.sh`.
+- Backend pieces: `study/bank.py` (question bank), `answering.py` (one-shot answers: résumé retrieval + reference
+  notes + interview voice + fast-model fallback + invented-claims check), `api/routes_study.py`.
+- DELIBERATELY ABSENT: any live-interview listening mode on the phone. The phone app is for study and practice
+  (it listens to the USER's own answer). Do not add features that listen to an interviewer or hide the tool.
+- All model/user text is rendered with `textContent` only: never use innerHTML/eval (a test enforces it).
+- Mic needs a secure page (localhost via `adb reverse`, https tunnel, or the Chrome insecure-origin flag).
+
 ## Answer correctness (what is and is not guaranteed)
 - No test can prove an LLM answer is factually right. What is enforced:
   - `detect/question.py` normalises ASR text (fillers, indirect openers), matches whole words, handles
@@ -79,6 +90,8 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   live-server concurrency test (`scripts/stress_live.py`).
 - Real answer quality (needs keys): `cd backend && .venv/bin/python scripts/eval_answers.py --repeats 3 --judge`.
 - Desktop: `cd desktop && npm run typecheck && npm test`.
+- Phone app: `node --test e2e/mobile-unit.test.mjs` (logic) and `node e2e/mobile.cjs mobile-output` (35 checks in an
+  S24-sized Chromium against the real server with a fake mic; needs Playwright Chromium + backend venv).
 - End to end (real server + built UI in headless Chromium, fake mic): `cd desktop && npm run build`
   then `node e2e/e2e.cjs` from the repo root (needs Playwright Chromium and the backend venv).
 - Real keys on a Mac: `bash scripts/setup_mac.sh`, then `cd backend && .venv/bin/python scripts/real_e2e.py`

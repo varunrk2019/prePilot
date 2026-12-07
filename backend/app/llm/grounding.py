@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import re
 
+# Questions aimed at the candidate's own experience: answers to these are checked against the résumé.
+ABOUT_YOU = re.compile(
+    r"\b(your|you've|you have|you (?:built|used|worked|implemented|did|designed|led|handled|managed|"
+    r"developed|wrote|deployed|chose|decided|picked|tested|migrated|owned))\b", re.IGNORECASE)
+
 _WORD_UNITS = (r"(?:k|m|b|x|years?|months?|weeks?|days?|hours?|people|users|engineers|devs|teams?|"
                r"customers|requests|million|billion|percent)\b")
 _NUM = re.compile(rf"(\$?\d[\d,]*(?:\.\d+)?)\s?(%|{_WORD_UNITS})?", re.I)

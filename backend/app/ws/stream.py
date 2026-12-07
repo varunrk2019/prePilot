@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -28,7 +27,8 @@ from app.detect.question import UtteranceBuffer, detect_question
 from app.knowledge.library import notes_for
 from app.lib.latency import LatencyTracer
 from app.llm.base import LlmClient
-from app.llm.grounding import unsupported_claims
+from app.llm.errors import RETRYABLE
+from app.llm.grounding import ABOUT_YOU, unsupported_claims
 from app.llm.prompts import (
     SessionContext,
     build_system_prompt,
@@ -52,13 +52,7 @@ from app.stt.base import SttProvider
 
 log = logging.getLogger("preppilot.stream")
 
-# Failures where trying the fast model can help (a bad key would fail the same way, so not "auth").
-_RETRYABLE = {"network", "timeout", "server", "rate_limit", "not_found", "empty"}
 _VALID_STYLES = {"spoken", "concise", "star", "natural", "detailed"}
-# Questions aimed at the candidate's own experience: answers to these are checked against the résumé.
-_ABOUT_YOU = re.compile(
-    r"\b(your|you've|you have|you (?:built|used|worked|implemented|did|designed|led|handled|managed|"
-    r"developed|wrote|deployed|chose|decided|picked|tested|migrated|owned))\b", re.IGNORECASE)
 
 
 def apply_context_frame(ctx: SessionContext, frame: dict) -> None:
@@ -153,7 +147,7 @@ class Session:
                             await self.send(Latency(stage="question_to_first_token", ms=ms))
                     collected.append(tok)
                     await self.send(AnswerToken(question_id=qid, text=tok))
-                if collected or getattr(self.llm, "last_error", None) not in _RETRYABLE:
+                if collected or getattr(self.llm, "last_error", None) not in RETRYABLE:
                     break
                 log.error("model %s gave no answer (%s); trying the fast model", attempt,
                           getattr(self.llm, "last_error", None))
@@ -162,7 +156,7 @@ class Session:
                 await self.send(ErrorMsg(message=failure_text(self.llm)))
             await self.send(AnswerDone(question_id=qid))
             full = "".join(collected)
-            if full and (qtype == "behavioral" or _ABOUT_YOU.search(question)):
+            if full and (qtype == "behavioral" or ABOUT_YOU.search(question)):
                 await self.warn_if_unsupported(qid, question, full)
             if full:
                 sid = self.session_id

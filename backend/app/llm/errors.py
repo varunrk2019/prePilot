@@ -28,3 +28,7 @@ def reason_for_status(status: int) -> str:
 
 def friendly(reason: str | None) -> str:
     return REASONS.get(reason or "", REASONS["empty"])
+
+
+# Failures where trying the fast model can help (a bad key would fail the same way, so not "auth").
+RETRYABLE = {"network", "timeout", "server", "rate_limit", "not_found", "empty"}

@@ -162,6 +162,33 @@ let server2;
   check("typed answers can be scored too", true);
   await tap(page.getByRole("button", { name: "End practice" }));
 
+  // timed round with a follow-up and a report
+  await tap(page.locator("[data-round='5']"));
+  await tap(page.locator("#start-practice"));
+  await page.locator("[data-testid=practice-question]").waitFor({ timeout: 8000 });
+  check("a round shows its progress", /Question 1 of 5/.test(await txt("[data-testid=q-label]")), await txt("[data-testid=q-label]"));
+  await tap(page.getByRole("button", { name: /Type instead/ }));
+  await page.locator("#answer-text").fill("I led a Kafka migration of 12 services and cut p99 latency from 800ms to 300ms.");
+  await tap(page.locator("#score"));
+  await page.locator("[data-testid=score]").waitFor({ timeout: 10000 });
+  await tap(page.locator("#followup"));
+  await page.locator("#record").waitFor({ timeout: 10000 });
+  check("the interviewer asks a follow-up", /follow-up/.test(await txt("[data-testid=q-label]")), await txt("[data-testid=practice-question]"));
+  await tap(page.getByRole("button", { name: /Type instead/ }));
+  await page.locator("#answer-text").fill("The cache went stale because invalidation raced with writes, so I added versioned keys.");
+  await tap(page.locator("#score"));
+  await page.locator("[data-testid=score]").waitFor({ timeout: 10000 });
+  await tap(page.locator("#next"));
+  for (let i = 0; i < 4; i++) {
+    await page.locator("#record").waitFor({ timeout: 8000 });
+    await tap(page.getByRole("button", { name: /Skip/ }));
+  }
+  await page.locator("[data-testid=report]").waitFor({ timeout: 8000 });
+  check("the round report summarises the scored answers", /2 answers scored/.test(await txt("[data-testid=report-summary]")), await txt("[data-testid=report-summary]"));
+  await shot("07-round-report");
+  await tap(page.locator("#again"));
+  await page.locator("#start-practice").waitFor({ timeout: 5000 });
+
   // ---------- history ----------
   await tab("history");
   await page.getByText(/No sessions yet/).waitFor({ timeout: 5000 }).catch(() => {});
@@ -185,7 +212,7 @@ let server2;
   await page.goto(`${BASE}/m/`);
   const sw = await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
   check("service worker is active", sw);
-  const cached = await page.evaluate(async () => { const c = await caches.open("preppilot-m-v1"); return (await c.keys()).length; });
+  const cached = await page.evaluate(async () => { const c = await caches.open("preppilot-m-v2"); return (await c.keys()).length; });
   check("app shell is cached for offline use", cached >= 15, `${cached} files`);
   const manifest = await page.evaluate(async () => (await fetch("manifest.webmanifest")).json());
   check("manifest is installable (standalone, icons)", manifest.display === "standalone" && manifest.icons.length >= 2);

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import get_cfg, require_auth
 from app.config import Settings
-from app.llm.prompts import MOCK_QUESTION_SYSTEM, MOCK_SCORE_SYSTEM, fence
+from app.llm.prompts import MOCK_FOLLOWUP_SYSTEM, MOCK_QUESTION_SYSTEM, MOCK_SCORE_SYSTEM, fence
 from app.llm.util import complete, extract_json, failure_text
 
 router = APIRouter(prefix="/mock", dependencies=[Depends(require_auth)])
@@ -39,6 +39,18 @@ async def mock_question(body: QuestionIn, request: Request, cfg: Settings = Depe
     if not text:
         raise HTTPException(502, failure_text(request.app.state.llm_getter()))
     return {"question": text.strip()}
+
+
+@router.post("/followup")
+async def mock_followup(body: ScoreIn, request: Request, cfg: Settings = Depends(get_cfg)) -> dict:
+    """One follow-up question that digs into what the candidate just said."""
+    user = (f"Role: {body.role or 'n/a'}\n<question>\n{fence(body.question)}\n</question>\n"
+            f"<answer>\n{fence(body.answer)}\n</answer>")
+    text = await complete(request.app.state.llm_getter(), system=MOCK_FOLLOWUP_SYSTEM, user=user,
+                          model=cfg.fast_model, max_tokens=120)
+    if not text or not text.strip():
+        raise HTTPException(502, failure_text(request.app.state.llm_getter()))
+    return {"question": text.strip().splitlines()[0][:400]}
 
 
 def _clamp(v: object) -> int:

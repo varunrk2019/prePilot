@@ -102,6 +102,18 @@ def test_mock_question_and_score(make_client):
     assert sc == {"structure": 4, "relevance": 5, "clarity": 1, "tips": ["Add numbers", "Be brief", "c"]}
 
 
+def test_mock_followup(make_client):
+    client = make_client(llm=FakeLlm(["What happened when the cache went stale?\nExtra line"]))
+    r = client.post("/mock/followup", json={"question": "Tell me about caching.", "answer": "I used Redis."})
+    assert r.json() == {"question": "What happened when the cache went stale?"}
+    assert "I used Redis." in client.fake_llm.last["user"]
+
+
+def test_mock_followup_failure_is_502(make_client):
+    client = make_client(llm=FakeLlm([""]))
+    assert client.post("/mock/followup", json={"question": "Q", "answer": "A"}).status_code == 502
+
+
 def test_mock_score_bad_output_is_502(make_client):
     client = make_client(llm=FakeLlm(["no json here"]))
     assert client.post("/mock/score", json={"question": "Q", "answer": "A"}).status_code == 502

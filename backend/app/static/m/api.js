@@ -53,6 +53,7 @@ export class Api {
   saveNotes(title, text) { return this.json("/documents/text", "POST", { title, kind: "facts", text }); }
   docs() { return this.req("/documents"); }
   deleteDoc(id) { return this.req(`/documents/${id}`, { method: "DELETE" }); }
+  mockFollowup(body) { return this.json("/mock/followup", "POST", body); }
   mockScore(body) { return this.json("/mock/score", "POST", body); }
   sessions() { return this.req("/sessions"); }
   session(id) { return this.req(`/sessions/${id}`); }

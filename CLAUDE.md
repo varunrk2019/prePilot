@@ -90,7 +90,7 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   live-server concurrency test (`scripts/stress_live.py`).
 - Real answer quality (needs keys): `cd backend && .venv/bin/python scripts/eval_answers.py --repeats 3 --judge`.
 - Desktop: `cd desktop && npm run typecheck && npm test`.
-- Phone app: `node --test e2e/mobile-unit.test.mjs` (logic) and `node e2e/mobile.cjs mobile-output` (35 checks in an
+- Phone app: `node --test e2e/mobile-unit.test.mjs` (logic) and `node e2e/mobile.cjs mobile-output` (38 checks in an
   S24-sized Chromium against the real server with a fake mic; needs Playwright Chromium + backend venv).
 - End to end (real server + built UI in headless Chromium, fake mic): `cd desktop && npm run build`
   then `node e2e/e2e.cjs` from the repo root (needs Playwright Chromium and the backend venv).

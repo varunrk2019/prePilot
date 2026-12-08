@@ -20,6 +20,8 @@ export function practiceScreen(root, app) {
   let topicId = store.get("pp_ptopic", "mixed");
   let queue = [];
   let idx = -1;
+  let roundSize = Number(store.get("pp_round", 0)) || 0;
+  let round = null; // { size, asked, results[] } while a timed round is running
   let mic = null;
   let tr = null;
   let timer = null;
@@ -39,6 +41,7 @@ export function practiceScreen(root, app) {
 
   async function nextQuestion() {
     stopAll();
+    if (round && round.asked >= round.size) { showReport(); return; }
     try {
       if (!queue.length) await loadQueue();
     } catch (e) {
@@ -48,9 +51,41 @@ export function practiceScreen(root, app) {
       return;
     }
     idx = (idx + 1) % queue.length;
+    if (round) round.asked += 1;
     Object.assign(st, { question: queue[idx], transcript: "", secs: 0, result: null, problem: "", error: "", model: null, phase: "asking" });
     speak(st.question.question);
     render();
+  }
+
+  async function askFollowUp() {
+    stopAll();
+    const prev = st.question;
+    st.error = "";
+    st.phase = "thinking";
+    render();
+    try {
+      const p = store.profile();
+      const f = await app.api.mockFollowup({ question: prev.question, answer: st.transcript.trim(), role: p.role });
+      Object.assign(st, { question: { question: f.question, qtype: prev.qtype, followUp: true }, transcript: "", secs: 0,
+        result: null, problem: "", error: "", model: null, phase: "asking" });
+      speak(f.question);
+    } catch (e) {
+      st.error = e.message;
+      st.phase = "result";
+    }
+    render();
+  }
+
+  function showReport() {
+    stopAll();
+    st.phase = "report";
+    render();
+  }
+
+  function startPractice() {
+    store.set("pp_round", roundSize);
+    round = roundSize ? { size: roundSize, asked: 0, results: [] } : null;
+    nextQuestion();
   }
 
   function stopAll() {
@@ -132,6 +167,8 @@ export function practiceScreen(root, app) {
       st.result = { ...s, words, secs: st.secs, wpm: wordsPerMinute(words, st.secs), fillers: countFillers(answer).total,
         tips: [...s.tips, ...(st.secs ? speakingTips({ words, seconds: st.secs }, answer) : [])] };
       st.phase = "result";
+      if (round) round.results.push({ question: st.question.question, followUp: !!st.question.followUp, answer,
+        structure: s.structure, relevance: s.relevance, clarity: s.clarity, tip: s.tips[0] || "", wpm: st.result.wpm, fillers: st.result.fillers });
     } catch (e) {
       st.error = e.message;
       st.phase = "review";
@@ -145,6 +182,27 @@ export function practiceScreen(root, app) {
     return h("div", { class: "scorebar" }, h("span", {}, `${label} ${value}/5`), h("div", { class: "track" }, fill));
   }
 
+  function renderReport() {
+    const rs = round ? round.results : [];
+    const avg = (k) => (rs.length ? Math.round((rs.reduce((a, r) => a + r[k], 0) / rs.length) * 10) / 10 : 0);
+    const weak = rs.slice().sort((a, b) => (a.structure + a.relevance + a.clarity) - (b.structure + b.relevance + b.clarity)).slice(0, 3)
+      .filter((r) => r.structure + r.relevance + r.clarity < 13);
+    view.append(
+      h("h2", {}, "Round report"),
+      rs.length
+        ? h("section", { class: "card stack", "data-testid": "report" },
+            bar("Structure", avg("structure")), bar("Relevance", avg("relevance")), bar("Clarity", avg("clarity")),
+            h("p", { class: "muted", "data-testid": "report-summary" },
+              `${rs.length} answer${rs.length === 1 ? "" : "s"} scored · ${rs.reduce((a, r) => a + r.fillers, 0)} filler words in total`))
+        : h("p", { class: "muted" }, "No answers were scored in this round."),
+      weak.length ? h("section", { class: "card stack", "data-testid": "weak" }, h("h3", {}, "Redo these"),
+        ...weak.map((r) => h("div", {}, h("strong", {}, r.question), r.tip ? h("p", { class: "muted" }, r.tip) : null))) : null,
+      rs.length ? h("details", {}, h("summary", {}, "All answers"), ...rs.map((r) =>
+        h("p", {}, `${r.followUp ? "↳ " : ""}${r.question} — ${r.structure}/${r.relevance}/${r.clarity}`))) : null,
+      h("button", { class: "primary big", id: "again", onclick: () => { round = null; st.phase = "idle"; render(); } }, "Practise again"),
+    );
+  }
+
   function render() {
     clear(view);
     liveEl = clockEl = null;
@@ -155,15 +213,19 @@ export function practiceScreen(root, app) {
       view.append(
         h("div", { class: "chips" }, ...[{ id: "mixed", title: "Mixed" }, ...topics].map((t) =>
           h("button", { class: `chip${t.id === topicId ? " active" : ""}`, onclick: () => { topicId = t.id; store.set("pp_ptopic", topicId); queue = []; render(); } }, t.title))),
+        h("div", { class: "chips", "aria-label": "Round length" }, ...[[0, "Single questions"], [5, "5-question round"], [10, "10-question round"]].map(([n, label]) =>
+          h("button", { class: `chip${n === roundSize ? " active" : ""}`, "data-round": n, onclick: () => { roundSize = n; render(); } }, label))),
         h("p", { class: "muted" }, "A question is read aloud. Answer out loud, like in a real interview, then get scored with tips and a model answer."),
         err,
-        h("button", { class: "primary big", id: "start-practice", onclick: nextQuestion }, "Start practice"),
+        h("button", { class: "primary big", id: "start-practice", onclick: startPractice }, "Start practice"),
         h("p", { class: "muted small-note" }, "Your voice is sent to your own server for transcription and is not stored."),
       );
       return;
     }
 
-    view.append(h("div", { class: "card qbox" }, h("span", { class: "muted" }, "Question"),
+    if (st.phase === "report") { renderReport(); return; }
+    const label = round ? `Question ${round.asked} of ${round.size}${q.followUp ? " · follow-up" : ""}` : (q.followUp ? "Follow-up" : "Question");
+    view.append(h("div", { class: "card qbox" }, h("span", { class: "muted", "data-testid": "q-label" }, label),
       h("h2", { "data-testid": "practice-question" }, q.question)));
     if (err) view.append(err);
 
@@ -179,6 +241,8 @@ export function practiceScreen(root, app) {
       liveEl = h("div", { class: "live", "data-testid": "live" }, st.transcript || "Listening…");
       view.append(h("div", { class: "row between rec" }, h("span", { class: "dot" }, "● Recording"), clockEl), liveEl,
         h("button", { class: "danger big", id: "stop", onclick: stopRecording }, "⏹ Stop"));
+    } else if (st.phase === "thinking") {
+      view.append(h("p", { class: "muted" }, "The interviewer is thinking of a follow-up…"));
     } else if (st.phase === "finishing") {
       view.append(h("p", { class: "muted" }, "Finishing the transcript…"));
     } else if (st.phase === "typed" || st.phase === "review") {
@@ -212,7 +276,9 @@ export function practiceScreen(root, app) {
         model,
         h("div", { class: "row wrap" },
           h("button", { onclick: () => { st.transcript = ""; st.phase = "asking"; render(); } }, "↺ Try again"),
-          h("button", { class: "primary", id: "next", onclick: nextQuestion }, "Next question ›")));
+          h("button", { id: "followup", onclick: askFollowUp }, "Ask a follow-up"),
+          h("button", { class: "primary", id: "next", onclick: nextQuestion },
+            round && round.asked >= round.size ? "Finish round ›" : "Next question ›")));
     }
     view.append(h("button", { class: "link", onclick: () => { stopAll(); st.phase = "idle"; render(); } }, "End practice"));
   }

@@ -60,3 +60,12 @@ Study cards, typed practice and résumé prep work without the microphone; only 
 - Keep the screen on while recording (the app asks Chrome to). Samsung battery saving can interrupt background use.
 - Answers can still be wrong: read them, and add your real details in the Résumé tab so they match your experience.
 - If you change the app files, bump `CACHE` in `sw.js` so phones pick up the update.
+
+
+## Voice mode (hands-free practice)
+
+In **Practice**, tap **Start voice mode**. The phone reads a question aloud, opens the microphone by itself,
+notices when you stop talking (about 2 seconds of quiet), scores your answer, reads out your scores and top tip,
+asks one follow-up, then moves on to the next question. A 5-question round ends with a spoken report.
+Tap **Stop voice mode** at any time. If it hears nothing twice in a row it stops and lets you type.
+It only ever listens to your own answer, after it has finished speaking.

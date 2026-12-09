@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { Api, ApiError } from "../backend/app/static/m/api.js";
 import { countFillers, countWords, formatClock, speakingTips, wordsPerMinute } from "../backend/app/static/m/metrics.js";
+import { EndOfSpeech, level } from "../backend/app/static/m/vad.js";
 import { Chunker, downsample, floatToInt16 } from "../backend/app/static/m/pcm.js";
 import * as store from "../backend/app/static/m/store.js";
 import { answerKey } from "../backend/app/static/m/screens/study.js";
@@ -98,4 +99,38 @@ test("Api turns validation errors into a plain sentence and handles 204", async 
   await assert.rejects(new Api("http://x", "t").answer({}), (e) => e.status === 422 && /check the values/.test(e.message));
   globalThis.fetch = async () => new Response(null, { status: 204 });
   assert.equal(await new Api("http://x", "t").deleteDoc(1), null);
+});
+
+test("level is the RMS loudness of a chunk", () => {
+  assert.equal(level(new Int16Array(0)), 0);
+  assert.equal(level(new Int16Array(100)), 0);
+  assert.ok(Math.abs(level(Int16Array.from([16384, -16384, 16384, -16384])) - 0.5) < 1e-6);
+});
+
+test("EndOfSpeech waits for speech, then a pause", () => {
+  const e = new EndOfSpeech({ threshold: 0.1, silenceMs: 1000, minSpeechMs: 500, noSpeechMs: 5000, maxMs: 20000 });
+  for (let i = 0; i < 10; i++) assert.equal(e.push(0.5, 100), null); // 1s of talking
+  for (let i = 0; i < 9; i++) assert.equal(e.push(0, 100), null); // 0.9s pause: keep listening
+  assert.equal(e.push(0, 100), "end");
+  assert.equal(e.push(0, 100), null); // reports once
+});
+
+test("a short pause mid-answer does not end it", () => {
+  const e = new EndOfSpeech({ threshold: 0.1, silenceMs: 1000, minSpeechMs: 500 });
+  for (let i = 0; i < 6; i++) e.push(0.5, 100);
+  for (let i = 0; i < 8; i++) assert.equal(e.push(0, 100), null);
+  for (let i = 0; i < 6; i++) assert.equal(e.push(0.5, 100), null); // talks again, silence resets
+  for (let i = 0; i < 9; i++) assert.equal(e.push(0, 100), null);
+  assert.equal(e.push(0, 100), "end");
+});
+
+test("EndOfSpeech gives up on silence and on very long answers", () => {
+  const quiet = new EndOfSpeech({ noSpeechMs: 1000 });
+  let v = null;
+  for (let i = 0; i < 10 && !v; i++) v = quiet.push(0, 100);
+  assert.equal(v, "nospeech");
+  const long = new EndOfSpeech({ threshold: 0.1, silenceMs: 99999, maxMs: 1000 });
+  v = null;
+  for (let i = 0; i < 10 && !v; i++) v = long.push(0.5, 100);
+  assert.equal(v, "toolong");
 });

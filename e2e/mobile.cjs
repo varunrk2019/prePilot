@@ -189,6 +189,21 @@ let server2;
   await tap(page.locator("#again"));
   await page.locator("#start-practice").waitFor({ timeout: 5000 });
 
+  // hands-free voice mode: asks, listens, stops by itself, scores, carries on
+  await page.evaluate(() => localStorage.setItem("pp_vad", JSON.stringify({ maxMs: 4000 })));
+  await tap(page.locator("#start-voice"));
+  await page.locator("[data-testid=voice-status]").waitFor({ timeout: 8000 });
+  check("voice mode starts and says it is on", /Voice mode is on/.test(await txt("[data-testid=voice-status]")));
+  await page.locator("#stop").waitFor({ timeout: 30000 });
+  check("voice mode opens the microphone by itself after the question", true);
+  await page.locator("[data-testid=score]").waitFor({ timeout: 40000 });
+  check("voice mode stops listening on its own and scores the answer", /Structure \d\/5/.test(await txt("[data-testid=score]")));
+  await tap(page.locator("#stop-voice"));
+  await page.locator("#record").waitFor({ timeout: 8000 });
+  check("stopping voice mode returns to tap-to-answer", (await page.locator("#stop-voice").count()) === 0);
+  await page.evaluate(() => localStorage.removeItem("pp_vad"));
+  await tap(page.getByRole("button", { name: "End practice" }));
+
   // ---------- history ----------
   await tab("history");
   await page.getByText(/No sessions yet/).waitFor({ timeout: 5000 }).catch(() => {});
@@ -212,7 +227,7 @@ let server2;
   await page.goto(`${BASE}/m/`);
   const sw = await page.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
   check("service worker is active", sw);
-  const cached = await page.evaluate(async () => { const c = await caches.open("preppilot-m-v2"); return (await c.keys()).length; });
+  const cached = await page.evaluate(async () => { const c = await caches.open("preppilot-m-v3"); return (await c.keys()).length; });
   check("app shell is cached for offline use", cached >= 15, `${cached} files`);
   const manifest = await page.evaluate(async () => (await fetch("manifest.webmanifest")).json());
   check("manifest is installable (standalone, icons)", manifest.display === "standalone" && manifest.icons.length >= 2);

@@ -67,6 +67,8 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
 - Dependency-free PWA (vanilla ES modules, no build step) for Android Chrome: Study cards, voice Practice, Résumé
   prep, History, Settings. Served by the backend itself (same origin, strict CSP in `main.py`), installable
   (manifest + `sw.js`; bump `CACHE` in sw.js when files change). Setup: `docs/PHONE.md`, `scripts/phone_help.sh`.
+- Practice has timed rounds (5/10), follow-ups (`POST /mock/followup`), a round report, and hands-free *voice mode*
+  (`vad.js` end-of-speech detector + `speakThen`; it only listens to the USER's answer after the phone has spoken).
 - Backend pieces: `study/bank.py` (question bank), `answering.py` (one-shot answers: résumé retrieval + reference
   notes + interview voice + fast-model fallback + invented-claims check), `api/routes_study.py`.
 - DELIBERATELY ABSENT: any live-interview listening mode on the phone. The phone app is for study and practice
@@ -91,7 +93,7 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   live-server concurrency test (`scripts/stress_live.py`).
 - Real answer quality (needs keys): `cd backend && .venv/bin/python scripts/eval_answers.py --repeats 3 --judge`.
 - Desktop: `cd desktop && npm run typecheck && npm test`.
-- Phone app: `node --test e2e/mobile-unit.test.mjs` (logic) and `node e2e/mobile.cjs mobile-output` (38 checks in an
+- Phone app: `node --test e2e/mobile-unit.test.mjs` (logic) and `node e2e/mobile.cjs mobile-output` (42 checks in an
   S24-sized Chromium against the real server with a fake mic; needs Playwright Chromium + backend venv).
 - End to end (real server + built UI in headless Chromium, fake mic): `cd desktop && npm run build`
   then `node e2e/e2e.cjs` from the repo root (needs Playwright Chromium and the backend venv).

@@ -1,8 +1,8 @@
 // Caches the app shell so it opens instantly and works offline (saved answers). API calls and the
 // audio connection are never cached.
-const CACHE = "preppilot-m-v2";
+const CACHE = "preppilot-m-v3";
 const SHELL = [
-  "./", "index.html", "styles.css", "app.js", "h.js", "store.js", "api.js", "pcm.js", "metrics.js", "speech.js",
+  "./", "index.html", "styles.css", "app.js", "h.js", "store.js", "api.js", "pcm.js", "metrics.js", "speech.js", "vad.js",
   "mic.js", "pcm-worklet.js", "screens/settings.js", "screens/study.js", "screens/practice.js",
   "screens/resume.js", "screens/history.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",
 ];

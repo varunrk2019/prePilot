@@ -1,8 +1,9 @@
 import { h, clear } from "../h.js";
 import { countFillers, countWords, formatClock, speakingTips, wordsPerMinute } from "../metrics.js";
 import { MicError, Transcriber, micUnsupported, startMic } from "../mic.js";
-import { canSpeak, speak, stopSpeaking } from "../speech.js";
+import { canSpeak, speak, speakThen, stopSpeaking } from "../speech.js";
 import * as store from "../store.js";
+import { EndOfSpeech, level } from "../vad.js";
 import { fetchAnswer, renderAnswer } from "./study.js";
 
 function shuffle(a) {
@@ -22,6 +23,10 @@ export function practiceScreen(root, app) {
   let idx = -1;
   let roundSize = Number(store.get("pp_round", 0)) || 0;
   let round = null; // { size, asked, results[] } while a timed round is running
+  let voice = false; // hands-free: the phone asks, listens, stops when you pause, scores and carries on
+  let turn = 0; // bumped whenever audio is cancelled, so late "finished speaking" callbacks do nothing
+  let eos = null;
+  let missed = 0; // consecutive answers where nothing was heard
   let mic = null;
   let tr = null;
   let timer = null;
@@ -53,7 +58,7 @@ export function practiceScreen(root, app) {
     idx = (idx + 1) % queue.length;
     if (round) round.asked += 1;
     Object.assign(st, { question: queue[idx], transcript: "", secs: 0, result: null, problem: "", error: "", model: null, phase: "asking" });
-    speak(st.question.question);
+    askAloud(st.question.question);
     render();
   }
 
@@ -68,7 +73,7 @@ export function practiceScreen(root, app) {
       const f = await app.api.mockFollowup({ question: prev.question, answer: st.transcript.trim(), role: p.role });
       Object.assign(st, { question: { question: f.question, qtype: prev.qtype, followUp: true }, transcript: "", secs: 0,
         result: null, problem: "", error: "", model: null, phase: "asking" });
-      speak(f.question);
+      askAloud(f.question);
     } catch (e) {
       st.error = e.message;
       st.phase = "result";
@@ -76,19 +81,76 @@ export function practiceScreen(root, app) {
     render();
   }
 
+  // Read a question aloud. In voice mode the microphone opens by itself when the voice finishes.
+  function askAloud(text) {
+    if (!voice) { speak(text); return; }
+    const t = ++turn;
+    st.status = "Listening soon…";
+    speakThen(text, () => { if (voice && st.phase === "asking") startRecording(); }, () => t === turn && voice);
+  }
+
   function showReport() {
     stopAll();
     st.phase = "report";
+    if (voice) { voice = false; speak("That's the end of the round. Here is your report."); }
     render();
   }
 
-  function startPractice() {
+  function stopVoice() {
+    voice = false;
+    stopAll();
+    if (st.phase !== "idle" && st.phase !== "report") st.phase = "asking";
+    render();
+  }
+
+  // Called by the end-of-speech detector (voice mode only).
+  async function autoStop(why) {
+    if (st.phase !== "recording") return;
+    await stopRecording();
+    if (!voice) return;
+    if (why === "nospeech" || !st.transcript.trim()) {
+      missed += 1;
+      if (missed >= 2) {
+        voice = false;
+        st.problem = "I could not hear you twice in a row, so voice mode stopped. Check the microphone, or type your answer.";
+        st.phase = "typed";
+        render();
+        return;
+      }
+      st.phase = "asking";
+      st.transcript = "";
+      render();
+      const t = ++turn;
+      speakThen("I didn't catch that. Let's try again.", () => { if (voice && st.phase === "asking") startRecording(); }, () => t === turn && voice);
+      return;
+    }
+    missed = 0;
+    await score();
+  }
+
+  // After scoring in voice mode: say the scores and top tip, then ask a follow-up (once per question) or move on.
+  function voiceAfterScore() {
+    if (!voice || st.phase !== "result") return;
+    const r = st.result;
+    const say = `Structure ${r.structure} out of 5. Relevance ${r.relevance}. Clarity ${r.clarity}.${r.tips[0] ? ` Tip: ${r.tips[0]}` : ""}`;
+    const t = ++turn;
+    speakThen(say, () => {
+      if (!voice) return;
+      if (!st.question.followUp) askFollowUp(); else nextQuestion();
+    }, () => t === turn && voice);
+  }
+
+  function startPractice(handsFree = false) {
+    voice = handsFree === true;
+    missed = 0;
+    if (voice && !roundSize) roundSize = 5;
     store.set("pp_round", roundSize);
     round = roundSize ? { size: roundSize, asked: 0, results: [] } : null;
     nextQuestion();
   }
 
   function stopAll() {
+    turn += 1;
     stopSpeaking();
     if (timer) { clearInterval(timer); timer = null; }
     if (mic) { mic.stop(); mic = null; }
@@ -108,6 +170,7 @@ export function practiceScreen(root, app) {
 
   async function startRecording() {
     stopSpeaking();
+    ++turn;
     st.error = "";
     const unsupported = micUnsupported();
     if (unsupported) {
@@ -124,7 +187,11 @@ export function practiceScreen(root, app) {
         onClose: () => { if (st.phase === "starting" || st.phase === "recording") fallBackToTyping(); },
       });
       await tr.open();
-      mic = await startMic((c) => tr && tr.send(c));
+      eos = voice ? new EndOfSpeech(store.get("pp_vad", {})) : null;
+      mic = await startMic((c) => {
+        if (tr) tr.send(c);
+        if (eos) { const v = eos.push(level(c), (c.length / 16000) * 1000); if (v) void autoStop(v); }
+      });
     } catch (e) {
       stopAll();
       st.problem = e instanceof MicError ? e.message : (e.message || "Could not start recording.");
@@ -167,6 +234,7 @@ export function practiceScreen(root, app) {
       st.result = { ...s, words, secs: st.secs, wpm: wordsPerMinute(words, st.secs), fillers: countFillers(answer).total,
         tips: [...s.tips, ...(st.secs ? speakingTips({ words, seconds: st.secs }, answer) : [])] };
       st.phase = "result";
+      if (voice) setTimeout(voiceAfterScore, 0);
       if (round) round.results.push({ question: st.question.question, followUp: !!st.question.followUp, answer,
         structure: s.structure, relevance: s.relevance, clarity: s.clarity, tip: s.tips[0] || "", wpm: st.result.wpm, fillers: st.result.fillers });
     } catch (e) {
@@ -217,7 +285,9 @@ export function practiceScreen(root, app) {
           h("button", { class: `chip${n === roundSize ? " active" : ""}`, "data-round": n, onclick: () => { roundSize = n; render(); } }, label))),
         h("p", { class: "muted" }, "A question is read aloud. Answer out loud, like in a real interview, then get scored with tips and a model answer."),
         err,
-        h("button", { class: "primary big", id: "start-practice", onclick: startPractice }, "Start practice"),
+        h("button", { class: "primary big", id: "start-voice", onclick: () => startPractice(true) }, "🎧 Start voice mode (hands-free)"),
+        h("p", { class: "muted small-note" }, "Voice mode: the interviewer asks out loud, listens, notices when you stop talking, tells you your scores, then asks a follow-up. No tapping."),
+        h("button", { id: "start-practice", onclick: () => startPractice(false) }, "Start practice (tap to answer)"),
         h("p", { class: "muted small-note" }, "Your voice is sent to your own server for transcription and is not stored."),
       );
       return;
@@ -229,6 +299,10 @@ export function practiceScreen(root, app) {
       h("h2", { "data-testid": "practice-question" }, q.question)));
     if (err) view.append(err);
 
+    if (voice) {
+      view.append(h("div", { class: "status", "data-testid": "voice-status", role: "status" }, "🎧 Voice mode is on"),
+        h("button", { class: "danger", id: "stop-voice", onclick: stopVoice }, "Stop voice mode"));
+    }
     if (st.phase === "asking") {
       view.append(
         h("button", { class: "primary big", id: "record", onclick: startRecording }, "🎤 Start answering"),

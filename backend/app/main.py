@@ -40,6 +40,7 @@ MOBILE_CSP = (
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    cfg.check_public_secret()
     db = Database(cfg.database_url)
 
     @asynccontextmanager

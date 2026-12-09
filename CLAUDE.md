@@ -73,6 +73,7 @@ macOS system-audio capture, packaged Electron app, Stripe (not wired), Next.js w
   (it listens to the USER's own answer). Do not add features that listen to an interviewer or hide the tool.
 - All model/user text is rendered with `textContent` only: never use innerHTML/eval (a test enforces it).
 - Mic needs a secure page (localhost via `adb reverse`, https tunnel, or the Chrome insecure-origin flag).
+- Cloud hosting: `docs/CLOUD.md`. `PUBLIC_SERVER=true` makes startup fail on a weak `APP_SECRET` (`Settings.check_public_secret`).
 
 ## Answer correctness (what is and is not guaranteed)
 - No test can prove an LLM answer is factually right. What is enforced:

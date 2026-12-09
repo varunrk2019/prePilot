@@ -204,3 +204,18 @@ def test_missing_anthropic_key_gives_a_clear_http_error(tmp_path):
     r = client.post("/mock/question", json={"role": "SWE"})
     assert r.status_code == 503 and "ANTHROPIC_API_KEY" in r.json()["detail"]
     client.app.state.db.dispose()
+
+
+def test_public_server_refuses_weak_secret():
+    import pytest
+
+    from app.config import ConfigError, Settings
+    from app.main import create_app
+
+    for secret in ("dev-secret-change-me", "short"):
+        with pytest.raises(ConfigError):
+            create_app(Settings(_env_file=None, public_server=True, app_secret=secret, stt_provider="fake",
+                                llm_provider="fake", database_url="sqlite://"))
+    ok = create_app(Settings(_env_file=None, public_server=True, app_secret="x" * 32, stt_provider="fake",
+                             llm_provider="fake", database_url="sqlite://"))
+    ok.state.db.dispose()

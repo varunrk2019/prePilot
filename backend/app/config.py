@@ -11,6 +11,9 @@ class Settings(BaseSettings):
 
     server_port: int = 8787
     app_secret: str = "dev-secret-change-me"
+    # Set PUBLIC_SERVER=true when the server is reachable from the internet (a cloud host): it then
+    # refuses to start with the default or a short APP_SECRET.
+    public_server: bool = False
 
     # Speech-to-text
     stt_provider: str = "deepgram"  # deepgram | fake
@@ -59,6 +62,11 @@ class Settings(BaseSettings):
         if self.llm_provider == "claude_cli":
             return self.claude_cli_model_strong
         return self.llm_model_strong
+
+    def check_public_secret(self) -> None:
+        if self.public_server and (self.app_secret == "dev-secret-change-me" or len(self.app_secret) < 24):
+            raise ConfigError("PUBLIC_SERVER is on, so APP_SECRET must be at least 24 random characters "
+                              "(not the default). Generate one with: openssl rand -hex 24")
 
     @field_validator("database_url")
     @classmethod
